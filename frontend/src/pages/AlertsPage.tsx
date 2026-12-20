@@ -6,7 +6,8 @@ import { timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { EmptyState, ErrorBox, PageSpinner } from '../components/ui'
 
-const icon: Record<Notification['type'], string> = { LISTING_CLAIMED: '🙌', LISTING_RESERVED: '🤝', NEW_MESSAGE: '💬', POSSIBLE_MATCH: '🔎' }
+const icon: Record<Notification['type'], string> = { LISTING_CLAIMED: '🙌', LISTING_RESERVED: '🤝', NEW_MESSAGE: '💬', POSSIBLE_MATCH: '🔎',
+  CLAIM_REQUESTED: '🙋', CLAIM_APPROVED: '✅', CLAIM_REJECTED: '✖️' }
 
 export function AlertsPage() {
   const navigate = useNavigate()

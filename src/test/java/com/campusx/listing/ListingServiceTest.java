@@ -67,7 +67,7 @@ class ListingServiceTest {
 
     @Test
     void saleWithoutPriceIsRejected() {
-        var req = new CreateListingRequest(ListingType.SALE, null, "Cycle", "Blue cycle", 1L, null, null);
+        var req = new CreateListingRequest(ListingType.SALE, null, "Cycle", "Blue cycle", 1L, null, null, null);
         assertThatThrownBy(() -> service.create(1L, req))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("code", "PRICE_REQUIRED");
@@ -87,7 +87,7 @@ class ListingServiceTest {
         });
 
         var res = service.create(1L, new CreateListingRequest(ListingType.LOST_FOUND, LostFoundKind.FOUND, "ID card", "Found near library",
-                1L, new BigDecimal("50"), "Library"));
+                1L, new BigDecimal("50"), "Library", null));
 
         assertThat(res.price()).isNull();
         assertThat(res.status()).isEqualTo(ListingStatus.OPEN);
@@ -96,7 +96,7 @@ class ListingServiceTest {
 
     @Test
     void lostFoundNeedsKind() {
-        var req = new CreateListingRequest(ListingType.LOST_FOUND, null, "Wallet", "Brown", 1L, null, null);
+        var req = new CreateListingRequest(ListingType.LOST_FOUND, null, "Wallet", "Brown", 1L, null, null, null);
         assertThatThrownBy(() -> service.create(1L, req)).hasFieldOrPropertyWithValue("code", "KIND_REQUIRED");
     }
 
@@ -104,7 +104,7 @@ class ListingServiceTest {
     void onlyOwnerCanEdit() {
         Listing l = listing(user(1), ListingType.SALE);
         when(listings.findWithDetailsById(10L)).thenReturn(Optional.of(l));
-        assertThatThrownBy(() -> service.update(2L, 10L, new UpdateListingRequest(0, "New", null, null, null, null)))
+        assertThatThrownBy(() -> service.update(2L, 10L, new UpdateListingRequest(0, "New", null, null, null, null, null)))
                 .hasFieldOrPropertyWithValue("code", "NOT_LISTING_OWNER");
     }
 
@@ -112,7 +112,7 @@ class ListingServiceTest {
     void staleVersionIsConflict() {
         Listing l = listing(user(1), ListingType.SALE);
         when(listings.findWithDetailsById(10L)).thenReturn(Optional.of(l));
-        assertThatThrownBy(() -> service.update(1L, 10L, new UpdateListingRequest(3, "New", null, null, null, null)))
+        assertThatThrownBy(() -> service.update(1L, 10L, new UpdateListingRequest(3, "New", null, null, null, null, null)))
                 .hasFieldOrPropertyWithValue("code", "STALE_VERSION");
     }
 
@@ -123,7 +123,7 @@ class ListingServiceTest {
         when(listings.findWithDetailsById(10L)).thenReturn(Optional.of(l));
 
         assertThatThrownBy(() -> service.close(1L, 10L)).hasFieldOrPropertyWithValue("code", "INVALID_STATUS_TRANSITION");
-        assertThatThrownBy(() -> service.update(1L, 10L, new UpdateListingRequest(0, "x", null, null, null, null)))
+        assertThatThrownBy(() -> service.update(1L, 10L, new UpdateListingRequest(0, "x", null, null, null, null, null)))
                 .hasFieldOrPropertyWithValue("code", "LISTING_CLOSED");
     }
 

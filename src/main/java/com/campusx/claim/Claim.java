@@ -1,5 +1,6 @@
 package com.campusx.claim;
 
+import com.campusx.common.ApiException;
 import com.campusx.listing.Listing;
 import com.campusx.user.User;
 import jakarta.persistence.Column;
@@ -16,7 +17,10 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 
-/** One row per claimed/reserved listing (UNIQUE listing_id in the schema). */
+/**
+ * A request to claim a found item, or a reservation of a sale item.
+ * Schema rules: one row per (listing, claimant), and at most one APPROVED row per listing.
+ */
 @Entity
 @Table(name = "claims")
 public class Claim {
@@ -37,17 +41,65 @@ public class Claim {
     @Column(nullable = false)
     private ClaimStatus status;
 
+    /** The claimant's answer to the finder's verification question, or a short note. */
+    @Column(length = 500)
+    private String answer;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
 
     protected Claim() {
     }
 
-    public Claim(Listing listing, User claimant) {
+    private Claim(Listing listing, User claimant, ClaimStatus status, String answer) {
         this.listing = listing;
         this.claimant = claimant;
-        this.status = ClaimStatus.ACTIVE;
+        this.status = status;
+        this.answer = answer;
         this.createdAt = Instant.now();
+        this.decidedAt = status == ClaimStatus.APPROVED ? createdAt : null;
+    }
+
+    /** Sale items: first come, first served, approved at once. */
+    public static Claim reservation(Listing listing, User buyer) {
+        return new Claim(listing, buyer, ClaimStatus.APPROVED, null);
+    }
+
+    /** Found items: waits for the finder to approve or reject. */
+    public static Claim request(Listing listing, User claimant, String answer) {
+        return new Claim(listing, claimant, ClaimStatus.PENDING, answer);
+    }
+
+    public void approve() {
+        decide(ClaimStatus.APPROVED);
+    }
+
+    public void reject() {
+        decide(ClaimStatus.REJECTED);
+    }
+
+    private void decide(ClaimStatus next) {
+        if (status != ClaimStatus.PENDING) {
+            throw ApiException.conflict("CLAIM_NOT_PENDING", "This request was already " +
+                    status.name().toLowerCase());
+        }
+        this.status = next;
+        this.decidedAt = Instant.now();
+    }
+
+    public boolean isPending() {
+        return status == ClaimStatus.PENDING;
+    }
+
+    public String getAnswer() {
+        return answer;
+    }
+
+    public Instant getDecidedAt() {
+        return decidedAt;
     }
 
     public Long getId() {

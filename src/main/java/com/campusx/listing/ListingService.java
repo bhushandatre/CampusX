@@ -77,6 +77,7 @@ public class ListingService {
         Category category = findCategory(req.categoryId());
         Listing listing = new Listing(userRepository.getReferenceById(ownerId), req.type(), req.kind(), req.title().trim(),
                 req.description().trim(), category, price, req.locationText());
+        listing.setVerificationQuestion(req.verificationQuestion());
         Listing saved = listingRepository.save(listing);
         cache.evictAfterCommit(saved.getId());   // new item must appear in the recent feed
         // Delivered to Kafka by EventPublisher only after this transaction commits.
@@ -133,6 +134,9 @@ public class ListingService {
         }
         Category category = req.categoryId() == null ? null : findCategory(req.categoryId());
         listing.updateDetails(trim(req.title()), trim(req.description()), category, req.price(), req.locationText());
+        if (req.verificationQuestion() != null) {
+            listing.setVerificationQuestion(req.verificationQuestion());
+        }
         cache.evictAfterCommit(id);
         // saveAndFlush runs the UPDATE now, so the version check happens inside this method
         // and the response carries the new version number.

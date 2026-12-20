@@ -19,6 +19,7 @@ public record ListingResponse(
         BigDecimal price,
         ListingStatus status,
         String locationText,
+        String verificationQuestion,
         Long ownerId,
         String ownerName,
         int version,
@@ -32,6 +33,6 @@ public record ListingResponse(
      */
     public static ListingResponse copyWithImageUrls(ListingResponse r, List<String> urls) {
         return new ListingResponse(r.id, r.type, r.kind, r.title, r.description, r.categoryId, r.categoryName, r.price,
-                r.status, r.locationText, r.ownerId, r.ownerName, r.version, r.createdAt, r.updatedAt, urls);
+                r.status, r.locationText, r.verificationQuestion, r.ownerId, r.ownerName, r.version, r.createdAt, r.updatedAt, urls);
     }
 }

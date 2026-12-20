@@ -2,6 +2,7 @@ package com.campusx.notification;
 
 import com.campusx.common.ApiException;
 import com.campusx.common.CursorPage;
+import com.campusx.events.ClaimUpdatedEvent;
 import com.campusx.events.ListingClaimedEvent;
 import com.campusx.events.ListingCreatedEvent;
 import com.campusx.events.MessageSentEvent;
@@ -27,6 +28,18 @@ public class NotificationService {
         NotificationType type = sale ? NotificationType.LISTING_RESERVED : NotificationType.LISTING_CLAIMED;
         String text = (sale ? "Someone reserved your listing: " : "Someone claimed your listing: ") + e.title();
         store(e.ownerId(), e.occurredAt(), e.eventId(), type, e.listingId(), text);
+    }
+
+    public void onClaimUpdated(ClaimUpdatedEvent e) {
+        switch (e.change()) {
+            case REQUESTED -> store(e.recipientId(), e.occurredAt(), e.eventId(), NotificationType.CLAIM_REQUESTED,
+                    e.listingId(), e.actorName() + " says the item you found is theirs: " + e.title()
+                            + ". Check their answer.");
+            case APPROVED -> store(e.recipientId(), e.occurredAt(), e.eventId(), NotificationType.CLAIM_APPROVED,
+                    e.listingId(), "Your claim was approved: " + e.title() + ". Message the finder to collect it.");
+            case REJECTED -> store(e.recipientId(), e.occurredAt(), e.eventId(), NotificationType.CLAIM_REJECTED,
+                    e.listingId(), "Your claim was not accepted: " + e.title());
+        }
     }
 
     public void onMessageSent(MessageSentEvent e) {

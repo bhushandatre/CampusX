@@ -62,6 +62,10 @@ public class Listing {
     @Column(name = "location_text")
     private String locationText;
 
+    /** FOUND posts only: a question only the real owner can answer. Shown publicly; the answer is never stored. */
+    @Column(name = "verification_question", length = 200)
+    private String verificationQuestion;
+
     /**
      * Optimistic locking. Hibernate adds "AND version = ?" to every UPDATE and increments it.
      * If another transaction already bumped it, the UPDATE matches 0 rows and Hibernate throws
@@ -113,6 +117,19 @@ public class Listing {
         if (category != null) this.category = category;
         if (price != null) this.price = price;
         if (locationText != null) this.locationText = locationText;
+    }
+
+    /** Kept only for FOUND posts; blank clears it. */
+    public void setVerificationQuestion(String question) {
+        if (status == ListingStatus.CLOSED) {
+            throw ApiException.conflict("LISTING_CLOSED", "A closed listing cannot be edited");
+        }
+        this.verificationQuestion = kind == LostFoundKind.FOUND && question != null && !question.isBlank()
+                ? question.trim() : null;
+    }
+
+    public String getVerificationQuestion() {
+        return verificationQuestion;
     }
 
     public void close() {

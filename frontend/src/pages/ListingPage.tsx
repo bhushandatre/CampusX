@@ -6,8 +6,8 @@ import { useMe } from '../auth'
 import { formatPrice, timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { Placeholder } from '../components/Placeholder'
-import { Avatar, Button, ErrorBox, PageSpinner, StatusBadge, TypeBadge } from '../components/ui'
-import type { Match } from '../types'
+import { Avatar, Button, ErrorBox, PageSpinner, StatusBadge, TextArea, TypeBadge } from '../components/ui'
+import type { Claim, Listing, Match } from '../types'
 import { BackIcon, ChatIcon, PinIcon } from '../components/icons'
 import { PhotoUploader } from '../components/PhotoUploader'
 
@@ -18,18 +18,27 @@ export function ListingPage() {
   const queryClient = useQueryClient()
   const [photo, setPhoto] = useState(0)
   const [confirmClose, setConfirmClose] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [answer, setAnswer] = useState('')
 
   const listing = useQuery({ queryKey: ['listing', id], queryFn: () => api.listing(id) })
   const l = listing.data
   const isOwner = l?.ownerId === me.id
   const taken = l?.status === 'RESERVED' || l?.status === 'CLAIMED'
 
-  // Owner (or the person who claimed) can see who took it, to arrange the hand-over.
+  // Owner: who took it (to arrange the hand-over). Anyone else: their own claim request and its status.
   const claim = useQuery({
     queryKey: ['claim', id],
     queryFn: () => api.getClaim(id),
-    enabled: !!l && taken,
+    enabled: !!l && (taken || (!isOwner && l.kind === 'FOUND')),
     retry: false,
+  })
+  // Finder of a FOUND item: everyone who asked to claim it, with their answers.
+  const requests = useQuery({
+    queryKey: ['claims', id],
+    queryFn: () => api.claimRequests(id),
+    enabled: !!l && isOwner && l.kind === 'FOUND',
+    refetchInterval: 20_000,
   })
 
   // Owner of a lost/found post sees posts of the opposite kind that probably describe the same item.
@@ -44,14 +53,23 @@ export function ListingPage() {
     queryClient.invalidateQueries({ queryKey: ['listing', id] })
     queryClient.invalidateQueries({ queryKey: ['listings'] })
   }
-  const claimMutation = useMutation({ mutationFn: () => api.claim(id), onSuccess: () => { refresh(); claim.refetch() } })
+  const claimMutation = useMutation({
+    mutationFn: () => api.claim(id, answer.trim() || undefined),
+    onSuccess: () => { setAsking(false); refresh(); claim.refetch() },
+  })
+  const decide = useMutation({
+    mutationFn: ({ claimId, approve }: { claimId: number; approve: boolean }) =>
+      approve ? api.approveClaim(id, claimId) : api.rejectClaim(id, claimId),
+    onSuccess: () => { refresh(); requests.refetch(); claim.refetch() },
+  })
   const closeMutation = useMutation({ mutationFn: () => api.closeListing(id), onSuccess: () => { setConfirmClose(false); refresh() } })
 
   if (listing.isPending) return <PageSpinner />
   if (listing.isError || !l) return <div className="p-4"><ErrorBox error={listing.error} /></div>
 
   const back = <button onClick={() => navigate(-1)} className="-ml-2 rounded-lg p-2 hover:bg-line/50" aria-label="Back"><BackIcon /></button>
-  const claimedByMe = claim.data?.claimantId === me.id
+  const claimedByMe = claim.data?.claimantId === me.id && claim.data?.status === 'APPROVED'
+  const myRequest = !isOwner && claim.data?.claimantId === me.id ? claim.data : undefined
   const otherForChat = isOwner ? claim.data?.claimantId : l.ownerId
   const chatTarget = otherForChat ? `/chat/${encodeURIComponent(conversationIdFor(l.id, me.id, otherForChat))}` : null
   const actionLabel = l.type === 'SALE' ? 'Reserve this item' : 'This is mine, claim it'
@@ -126,6 +144,26 @@ export function ListingPage() {
             <PossibleMatches matches={matches.data} mineIsLost={l.kind === 'LOST'} />
           )}
 
+          {isOwner && l.kind === 'FOUND' && requests.data && (
+            <ClaimRequests listing={l} requests={requests.data} meId={me.id} busy={decide.isPending}
+              onDecide={(claimId, approve) => decide.mutate({ claimId, approve })} />
+          )}
+          <ErrorBox error={decide.error} />
+
+          {myRequest?.status === 'PENDING' && (
+            <div className="rounded-2xl border border-line bg-card p-3.5">
+              <p className="font-semibold">⏳ Claim request sent</p>
+              <p className="mt-0.5 text-sm text-ink/70">The finder will check your answer and approve it. We'll alert you.</p>
+              {myRequest.answer && <p className="mt-2 rounded-xl bg-paper px-3 py-2 text-sm">Your answer: “{myRequest.answer}”</p>}
+            </div>
+          )}
+          {myRequest?.status === 'REJECTED' && (
+            <div className="rounded-2xl border border-line bg-card p-3.5">
+              <p className="font-semibold">Your claim wasn't accepted</p>
+              <p className="mt-0.5 text-sm text-ink/70">If you think this is a mistake, message the finder.</p>
+            </div>
+          )}
+
           <ErrorBox error={claimMutation.error instanceof ApiRequestError && claimMutation.error.status === 409
             ? new Error('Someone else got there first. This item is no longer available.') : claimMutation.error} />
           <ErrorBox error={closeMutation.error} />
@@ -143,14 +181,34 @@ export function ListingPage() {
         </div>
       </div>
 
-      {!isOwner && l.status === 'OPEN' && (
+      {!isOwner && l.status === 'OPEN' && !myRequest && (
         <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 px-4 pt-3 backdrop-blur md:static md:mt-6 md:border-0 md:bg-transparent md:px-4">
-          <div className="mx-auto flex max-w-md items-center gap-3 md:max-w-none md:justify-end">
-            {l.type === 'SALE' && <span className="text-xl font-bold text-brand md:hidden">{formatPrice(l.price)}</span>}
-            <Button variant="accent" className="flex-1 md:flex-none" loading={claimMutation.isPending} onClick={() => claimMutation.mutate()}>
-              {actionLabel}
-            </Button>
-          </div>
+          {asking ? (
+            <form className="mx-auto max-w-md space-y-3 md:max-w-xl" onSubmit={(e) => { e.preventDefault(); claimMutation.mutate() }}>
+              <p className="font-semibold">Prove it's yours</p>
+              {l.verificationQuestion
+                ? <p className="text-sm text-ink/80">The finder asks: <span className="font-semibold">{l.verificationQuestion}</span></p>
+                : <p className="text-sm text-ink/80">Describe something only the owner would know (a mark, what's inside, the lock screen…).</p>}
+              <TextArea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2} maxLength={500} autoFocus
+                required={!!l.verificationQuestion} placeholder="Your answer" />
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setAsking(false)}>Cancel</Button>
+                <Button type="submit" variant="accent" className="flex-1" loading={claimMutation.isPending}>Send request</Button>
+              </div>
+            </form>
+          ) : (
+            <div className="mx-auto flex max-w-md items-center gap-3 md:max-w-none md:justify-end">
+              {l.type === 'SALE' && <span className="text-xl font-bold text-brand md:hidden">{formatPrice(l.price)}</span>}
+              {l.kind === 'LOST' ? (
+                chatTarget && <Link to={chatTarget} className="flex-1 md:flex-none"><Button variant="accent" className="w-full">I found this, message them</Button></Link>
+              ) : (
+                <Button variant="accent" className="flex-1 md:flex-none" loading={claimMutation.isPending}
+                  onClick={() => (l.type === 'SALE' ? claimMutation.mutate() : setAsking(true))}>
+                  {actionLabel}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -194,6 +252,52 @@ function PossibleMatches({ matches, mineIsLost }: { matches: Match[]; mineIsLost
             ))}
           </ul>
         </>
+      )}
+    </section>
+  )
+}
+
+function ClaimRequests({ listing, requests, meId, busy, onDecide }: {
+  listing: Listing; requests: Claim[]; meId: number; busy: boolean; onDecide: (claimId: number, approve: boolean) => void
+}) {
+  const open = listing.status === 'OPEN'
+  return (
+    <section className="rounded-2xl border border-line bg-card p-3.5">
+      <h3 className="font-semibold">🙋 Claim requests {requests.length > 0 && <span className="text-muted">({requests.length})</span>}</h3>
+      <p className="mt-0.5 text-sm text-muted">
+        {listing.verificationQuestion ? <>Your question: <span className="text-ink">{listing.verificationQuestion}</span></> : 'Approve the person whose answer convinces you.'}
+      </p>
+      {requests.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">Nobody has asked yet. We'll alert you when someone does.</p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {requests.map((r) => (
+            <li key={r.claimId} className="rounded-xl border border-line p-3">
+              <div className="flex items-center gap-2.5">
+                <Avatar name={r.claimantName} size={32} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{r.claimantName}</p>
+                  <p className="text-xs text-muted">{timeAgo(r.createdAt)}</p>
+                </div>
+                {r.status !== 'PENDING' && (
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === 'APPROVED' ? 'bg-ok-soft text-ok' : 'bg-line text-muted'}`}>
+                    {r.status === 'APPROVED' ? 'Approved' : 'Not accepted'}
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm">{r.answer ? `“${r.answer}”` : <span className="text-muted">No answer given</span>}</p>
+              {open && r.status === 'PENDING' && (
+                <div className="mt-2.5 flex gap-2">
+                  <Link to={`/chat/${encodeURIComponent(conversationIdFor(listing.id, meId, r.claimantId))}`}>
+                    <Button variant="outline" aria-label={`Message ${r.claimantName}`}><ChatIcon width={18} height={18} /></Button>
+                  </Link>
+                  <Button variant="outline" className="flex-1" disabled={busy} onClick={() => onDecide(r.claimId, false)}>Reject</Button>
+                  <Button variant="primary" className="flex-1" disabled={busy} onClick={() => onDecide(r.claimId, true)}>Approve</Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )

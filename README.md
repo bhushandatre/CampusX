@@ -78,11 +78,13 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 | GET / PATCH | /listings/{id} | Detail (cached) / edit own listing with `version` (409 if stale) |
 | POST | /listings/{id}/close | Close own listing |
 | POST | /listings/{id}/images/upload-url | Pre-signed S3 PUT URL (JPEG/PNG, ≤ 2 MB, ≤ 3 per listing) |
-| POST | /listings/{id}/claim | Claim found item / reserve sale item (exactly one winner, others 409) |
+| POST | /listings/{id}/claim | Reserve a sale item (exactly one winner, others 409), or send a claim request for a found item with `{"answer"}` to the finder's question |
+| GET | /listings/{id}/claims | Finder only: all claim requests with answers |
+| POST | /listings/{id}/claims/{claimId}/approve, /reject | Finder decides; approving one rejects the other pending requests |
 | POST | /listings/{id}/messages | Message the owner (owner replies with `recipientId`) |
 | GET | /conversations, /conversations/{id}/messages | My chats / messages by cursor |
 | GET / POST | /notifications, /notifications/{createdAt}/read | My notifications / mark read |
-| GET | /listings/{id}/claim | Who claimed/reserved (owner and claimant only) |
+| GET | /listings/{id}/claim | Owner: who took it. Anyone else: their own request and its status |
 | GET | /listings/{id}/matches | Possible matches for my LOST or FOUND post, best first (owner only) |
 | GET | /categories | Seeded categories |
 | GET | /actuator/health | DB, Redis, Kafka, DynamoDB status |
@@ -91,7 +93,8 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 
 | Topic | Choice | Alternative |
 |---|---|---|
-| Double claims | JPA `@Version` optimistic locking, 409 for the loser, `UNIQUE(claims.listing_id)` as backstop. Proven by a 50-thread test: 1 × 201, 49 × 409. | Pessimistic `SELECT ... FOR UPDATE`: better when conflicts are frequent, but holds row locks and queues requests. |
+| Claim verification | Found items are claimed by request: the finder can set a secret question ("Which sticker is on it?"), reads each answer and approves one; the rest are rejected and everyone is alerted through Kafka (`claim.updated`). Sale items stay first come, first served. | Instant first-tap claims (old flow): fast, but a stranger could take someone's ID card. |
+| Double claims | JPA `@Version` optimistic locking, 409 for the loser, `UNIQUE(claims.listing_id)` as backstop. Proven by a 50-thread test: 1 × 201, 49 × 409. For found items the schema allows many requests but only one APPROVED row per listing (unique generated column, MySQL's stand-in for a partial index). | Pessimistic `SELECT ... FOR UPDATE`: better when conflicts are frequent, but holds row locks and queues requests. |
 | Cache | Cache-aside in Redis: `listing:{id}` (10 min), `listings:recent:{type}` (60 s). Evicted **after commit** on edit/close/claim/create. | Write-through: always warm, but writes data that may never be read and is harder to keep correct on rollback. |
 | Rate limiting | Fixed window, atomic `INCR` + `EXPIRE` in one Lua script; in-memory `ConcurrentHashMap` fallback if Redis is down. | Sliding-window log (sorted set) or token bucket: no 2× burst at window edges, more memory/CPU. |
 | Events | Kafka producer `acks=all`, idempotence on, published from `@TransactionalEventListener(AFTER_COMMIT)`. 3 partitions per topic, keyed by listing/conversation for ordering. | Transactional outbox (event row in the same DB transaction + relay) closes the crash-after-commit gap. |

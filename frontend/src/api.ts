@@ -121,6 +121,7 @@ export interface ListingInput {
   categoryId: number
   price?: number | null
   locationText?: string | null
+  verificationQuestion?: string | null
 }
 
 export const api = {
@@ -143,7 +144,10 @@ export const api = {
   updateListing: (id: number, version: number, input: Partial<ListingInput>) =>
     request<Listing>('PATCH', `/listings/${id}`, { version, ...input }),
   closeListing: (id: number) => request<Listing>('POST', `/listings/${id}/close`),
-  claim: (id: number) => request<Claim>('POST', `/listings/${id}/claim`),
+  claim: (id: number, answer?: string) => request<Claim>('POST', `/listings/${id}/claim`, answer ? { answer } : undefined),
+  claimRequests: (id: number) => request<Claim[]>('GET', `/listings/${id}/claims`),
+  approveClaim: (id: number, claimId: number) => request<Claim>('POST', `/listings/${id}/claims/${claimId}/approve`),
+  rejectClaim: (id: number, claimId: number) => request<Claim>('POST', `/listings/${id}/claims/${claimId}/reject`),
   getClaim: (id: number) => request<Claim>('GET', `/listings/${id}/claim`),
   matches: (id: number) => request<Match[]>('GET', `/listings/${id}/matches`),
 

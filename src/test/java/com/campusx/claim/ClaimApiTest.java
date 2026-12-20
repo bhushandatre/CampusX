@@ -39,13 +39,13 @@ class ClaimApiTest extends IntegrationTest {
         mockMvc.perform(post("/api/v1/listings/999999999/claim").header("Authorization", late))
                 .andExpect(status().isNotFound());
 
-        // Owner and claimant can see who claimed; anyone else cannot
+        // Owner and claimant can see who reserved; anyone else has no claim to see
         mockMvc.perform(get("/api/v1/listings/" + id + "/claim").header("Authorization", owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.claimantName").value("Test User"));
         mockMvc.perform(get("/api/v1/listings/" + id + "/claim").header("Authorization", buyer))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/listings/" + id + "/claim").header("Authorization", late))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
     }
 }

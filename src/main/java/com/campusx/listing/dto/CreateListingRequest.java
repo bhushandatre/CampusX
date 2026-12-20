@@ -21,5 +21,6 @@ public record CreateListingRequest(
         @NotBlank @Size(max = 5000) String description,
         @NotNull Long categoryId,
         @DecimalMin(value = "0.0", inclusive = false) @Digits(integer = 8, fraction = 2) BigDecimal price,
-        @Size(max = 200) String locationText) {
+        @Size(max = 200) String locationText,
+        @Size(max = 200) String verificationQuestion) {
 }

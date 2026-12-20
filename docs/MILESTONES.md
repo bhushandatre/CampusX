@@ -292,3 +292,24 @@ curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/listings/1/matches
 1. Why a separate consumer group instead of calling the matcher from the notification consumer? (Independent offsets, scaling and failures; one slow consumer does not delay the other.)
 2. How do you stop duplicate matches when Kafka redelivers? (Unique pair constraint plus an exists check, and deterministic notification keys: at-least-once delivery, idempotent effects.)
 3. How would you make matching smarter? (TF-IDF so rare words like "fx-991ex" count more, embeddings for synonyms, image similarity, and user feedback on which matches were right.)
+
+---
+
+## Extra: claim verification and finder approval
+
+**What and why.** First-tap claiming let anyone take a found ID card. Now a FOUND post can carry a secret question;
+claiming sends a request with an answer, the listing stays OPEN, and the finder approves one request (the item becomes
+CLAIMED and other pending requests are rejected) or rejects them one by one. Sale reservations are unchanged.
+Flyway V3 replaces `UNIQUE(listing_id)` on `claims` with `UNIQUE(listing_id, claimant_id)` plus a generated column
+`approved_listing_id` (listing_id only when status is APPROVED) with its own UNIQUE index, so the database still
+guarantees one winner. Alerts go through a new `claim.updated` topic (REQUESTED to the finder, APPROVED/REJECTED to claimants).
+
+**Run:**
+```bash
+./mvnw test -Dtest='Claim*'
+```
+
+**Interview questions**
+1. How do you allow many requests but only one approval per listing in MySQL? (No partial indexes: a generated column that is NULL unless APPROVED, with a UNIQUE index; NULLs never collide. In PostgreSQL: `CREATE UNIQUE INDEX ... WHERE status = 'APPROVED'`.)
+2. What if the finder taps Approve on two requests from two tabs? (Both bump the listing version; the second UPDATE matches 0 rows, optimistic lock failure, 409; the unique index is the backstop.)
+3. Why model claims as a state machine (PENDING, APPROVED, REJECTED)? (Explicit legal transitions, an audit trail with decided_at, and simple rules like "only PENDING can be decided".)

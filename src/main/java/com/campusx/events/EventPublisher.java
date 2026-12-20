@@ -43,6 +43,11 @@ public class EventPublisher {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void on(ClaimUpdatedEvent event) {
+        send(Topics.CLAIM_UPDATED, String.valueOf(event.listingId()), event);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(MessageSentEvent event) {
         send(Topics.MESSAGE_SENT, event.conversationId(), event);
     }

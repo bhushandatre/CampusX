@@ -43,6 +43,8 @@ export interface Listing {
   price: number | null
   status: ListingStatus
   locationText: string | null
+  /** FOUND posts: a question only the real owner can answer. */
+  verificationQuestion: string | null
   ownerId: number
   ownerName: string
   version: number
@@ -64,13 +66,19 @@ export interface CursorPage<T> {
   nextCursor: string | null
 }
 
+export type ClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+
 export interface Claim {
   claimId: number
   listingId: number
   claimantId: number
   claimantName: string | null
+  status: ClaimStatus
+  /** Answer to the finder's question; only the finder and the claimant see it. */
+  answer: string | null
   listingStatus: ListingStatus
   createdAt: string
+  decidedAt: string | null
 }
 
 export interface Message {
@@ -91,6 +99,7 @@ export interface Conversation {
 }
 
 export type NotificationType = 'LISTING_CLAIMED' | 'LISTING_RESERVED' | 'NEW_MESSAGE' | 'POSSIBLE_MATCH'
+  | 'CLAIM_REQUESTED' | 'CLAIM_APPROVED' | 'CLAIM_REJECTED'
 
 /** A post of the opposite kind that probably describes the same item (GET /listings/{id}/matches). */
 export interface Match {

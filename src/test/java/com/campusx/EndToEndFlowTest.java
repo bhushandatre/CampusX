@@ -29,10 +29,12 @@ class EndToEndFlowTest extends IntegrationTest {
         long listingId = read(mockMvc.perform(post("/api/v1/listings").header("Authorization", owner)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("type", "LOST_FOUND", "kind", "FOUND", "title", "Found: Casio calculator",
-                                "description", "Left in room 204", "categoryId", 1))))
+                                "description", "Left in room 204", "categoryId", 1,
+                                "verificationQuestion", "What name is on the back?"))))
                 .andExpect(status().isCreated()).andReturn()).get("id").asLong();
 
-        mockMvc.perform(post("/api/v1/listings/" + listingId + "/claim").header("Authorization", finder))
+        mockMvc.perform(post("/api/v1/listings/" + listingId + "/claim").header("Authorization", finder)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("answer", "Test User"))))
                 .andExpect(status().isCreated());
 
         JsonNode[] holder = new JsonNode[1];
@@ -42,7 +44,7 @@ class EndToEndFlowTest extends IntegrationTest {
             // Filter by type: the matcher may also add POSSIBLE_MATCH alerts if other tests posted a similar LOST item
             JsonNode claimed = null;
             for (JsonNode item : page.get("items")) {
-                if ("LISTING_CLAIMED".equals(item.get("type").asString())) {
+                if ("CLAIM_REQUESTED".equals(item.get("type").asString())) {
                     claimed = item;
                 }
             }
@@ -51,7 +53,7 @@ class EndToEndFlowTest extends IntegrationTest {
         });
 
         JsonNode notification = holder[0];
-        assertThat(notification.get("type").asString()).isEqualTo("LISTING_CLAIMED");
+        assertThat(notification.get("type").asString()).isEqualTo("CLAIM_REQUESTED");
         assertThat(notification.get("listingId").asLong()).isEqualTo(listingId);
         assertThat(notification.get("read").asBoolean()).isFalse();
 

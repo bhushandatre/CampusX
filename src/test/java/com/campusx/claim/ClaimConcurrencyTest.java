@@ -40,8 +40,8 @@ class ClaimConcurrencyTest extends IntegrationTest {
         String owner = tokenOfNewUser();
         long listingId = read(mockMvc.perform(post("/api/v1/listings").header("Authorization", owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("type", "LOST_FOUND", "kind", "FOUND", "title", "Found: black wallet",
-                                "description", "Near the canteen", "categoryId", 6))))
+                        .content(json(Map.of("type", "SALE", "title", "Hero Sprint cycle",
+                                "description", "26 inch, new tyres", "categoryId", 3, "price", 2500))))
                 .andExpect(status().isCreated()).andReturn()).get("id").asLong();
 
         List<String> tokens = new ArrayList<>();
@@ -82,7 +82,7 @@ class ClaimConcurrencyTest extends IntegrationTest {
         }
 
         mockMvc.perform(get("/api/v1/listings/" + listingId).header("Authorization", owner))
-                .andExpect(jsonPath("$.status").value("CLAIMED"))
+                .andExpect(jsonPath("$.status").value("RESERVED"))
                 .andExpect(jsonPath("$.version").value(1));
     }
 }

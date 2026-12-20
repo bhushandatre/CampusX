@@ -25,6 +25,7 @@ export function ListingFormPage() {
   const [categoryId, setCategoryId] = useState<number | ''>('')
   const [price, setPrice] = useState('')
   const [location, setLocation] = useState('')
+  const [question, setQuestion] = useState('')
   const [photos, setPhotos] = useState<File[]>([])
   const [error, setError] = useState<unknown>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -40,6 +41,7 @@ export function ListingFormPage() {
     setCategoryId(l.categoryId)
     setPrice(l.price != null ? String(l.price) : '')
     setLocation(l.locationText ?? '')
+    setQuestion(l.verificationQuestion ?? '')
   }, [existing.data])
 
   if (editId != null && existing.isPending) return <PageSpinner />
@@ -70,6 +72,7 @@ export function ListingFormPage() {
       categoryId: Number(categoryId),
       price: type === 'SALE' && price ? Number(price) : null,
       locationText: location.trim() || null,
+      verificationQuestion: type === 'LOST_FOUND' && kind === 'FOUND' ? question.trim() || null : null,
     }
     try {
       let id: number
@@ -77,6 +80,7 @@ export function ListingFormPage() {
         const updated = await api.updateListing(editId, existing.data!.version, {
           title: body.title, description: body.description, categoryId: body.categoryId,
           price: body.price ?? undefined, locationText: body.locationText ?? undefined,
+          verificationQuestion: kind === 'FOUND' ? question.trim() : undefined,
         })
         id = updated.id
       } else {
@@ -182,6 +186,14 @@ export function ListingFormPage() {
         <Field label="Location" hint="Where to find it or meet, e.g. Library, Hostel B" error={fieldErrors.locationText}>
           <Input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} placeholder="Central library, 2nd floor" />
         </Field>
+
+        {type === 'LOST_FOUND' && kind === 'FOUND' && (
+          <Field label="Secret question (optional)" error={fieldErrors.verificationQuestion}
+            hint="Ask something only the real owner knows. You'll see their answer before you hand it over.">
+            <Input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={200}
+              placeholder="What name is written on the back?" />
+          </Field>
+        )}
 
         <ErrorBox error={Object.keys(fieldErrors).length ? null : error} />
         <Button type="submit" variant="accent" loading={busy} className="w-full">
