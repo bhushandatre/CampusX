@@ -41,24 +41,29 @@ class MatchingApiTest extends IntegrationTest {
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 mockMvc.perform(get("/api/v1/notifications").header("Authorization", loser))
-                        .andExpect(jsonPath("$.items[0].type").value("POSSIBLE_MATCH"))
-                        .andExpect(jsonPath("$.items[0].listingId").value(lostId)));
+                        .andExpect(jsonPath("$.items[?(@.type == 'POSSIBLE_MATCH')].listingId",
+                                org.hamcrest.Matchers.hasItem((int) lostId))));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 mockMvc.perform(get("/api/v1/notifications").header("Authorization", finder))
-                        .andExpect(jsonPath("$.items[0].type").value("POSSIBLE_MATCH"))
-                        .andExpect(jsonPath("$.items[0].listingId").value(foundId)));
+                        .andExpect(jsonPath("$.items[?(@.type == 'POSSIBLE_MATCH')].listingId",
+                                org.hamcrest.Matchers.hasItem((int) foundId))));
 
         JsonNode matches = read(mockMvc.perform(get("/api/v1/listings/" + lostId + "/matches").header("Authorization", loser))
                 .andExpect(status().isOk()).andReturn());
-        assertThat(matches.size()).isEqualTo(1);
-        assertThat(matches.get(0).get("listing").get("id").asLong()).isEqualTo(foundId);
-        assertThat(matches.get(0).get("listing").get("id").asLong()).isNotEqualTo(unrelated);
-        assertThat(matches.get(0).get("score").asInt()).isGreaterThanOrEqualTo(MatchScorer.THRESHOLD);
-        assertThat(matches.get(0).get("reasons").toString()).contains("Same category");
+        // Other tests share the database, so look for our pair rather than counting every match
+        JsonNode ours = null;
+        for (JsonNode m : matches) {
+            long id = m.get("listing").get("id").asLong();
+            assertThat(id).isNotEqualTo(unrelated);
+            if (id == foundId) ours = m;
+        }
+        assertThat(ours).as("found post is among the matches").isNotNull();
+        assertThat(ours.get("score").asInt()).isGreaterThanOrEqualTo(MatchScorer.THRESHOLD);
+        assertThat(ours.get("reasons").toString()).contains("Same category");
 
         // The same pair seen from the finder's side; other people cannot look
         mockMvc.perform(get("/api/v1/listings/" + foundId + "/matches").header("Authorization", finder))
-                .andExpect(jsonPath("$[0].listing.id").value(lostId));
+                .andExpect(jsonPath("$[*].listing.id", org.hamcrest.Matchers.hasItem((int) lostId)));
         mockMvc.perform(get("/api/v1/listings/" + foundId + "/matches").header("Authorization", loser))
                 .andExpect(status().isForbidden());
     }
