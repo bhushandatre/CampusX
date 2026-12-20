@@ -6,7 +6,7 @@ import { timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { EmptyState, ErrorBox, PageSpinner } from '../components/ui'
 
-const icon: Record<Notification['type'], string> = { LISTING_CLAIMED: '🙌', LISTING_RESERVED: '🤝', NEW_MESSAGE: '💬' }
+const icon: Record<Notification['type'], string> = { LISTING_CLAIMED: '🙌', LISTING_RESERVED: '🤝', NEW_MESSAGE: '💬', POSSIBLE_MATCH: '🔎' }
 
 export function AlertsPage() {
   const navigate = useNavigate()
@@ -26,7 +26,7 @@ export function AlertsPage() {
       <PageHeader title="Alerts" />
       {alerts.isPending ? <PageSpinner /> : alerts.isError ? <div className="p-4"><ErrorBox error={alerts.error} /></div>
         : alerts.data.items.length === 0 ? (
-          <EmptyState title="You're all caught up" text="We'll tell you when someone claims, reserves or messages you." />
+          <EmptyState title="You're all caught up" text="We'll tell you when someone claims, reserves or messages you, or posts something that looks like your lost item." />
         ) : (
           <ul className="divide-y divide-line">
             {alerts.data.items.map((n) => (

@@ -16,7 +16,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
         {cover
           ? <img src={cover} alt="" className="h-full w-full object-cover transition group-hover:scale-[1.03]" loading="lazy" />
           : <Placeholder listing={listing} />}
-        <div className="absolute left-2 top-2"><TypeBadge type={listing.type} /></div>
+        <div className="absolute left-2 top-2"><TypeBadge type={listing.type} kind={listing.kind} /></div>
         {listing.status !== 'OPEN' && <div className="absolute right-2 top-2"><StatusBadge status={listing.status} /></div>}
       </div>
       <div className="p-3">

@@ -49,6 +49,7 @@ public class ListingController {
     @GetMapping("/listings")
     public PageResponse<ListingResponse> search(
             @RequestParam(required = false) ListingType type,
+            @RequestParam(required = false) LostFoundKind kind,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
@@ -57,7 +58,7 @@ public class ListingController {
             @RequestParam(required = false) Long ownerId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        var criteria = new ListingSearchCriteria(type, categoryId, minPrice, maxPrice, status, q, ownerId);
+        var criteria = new ListingSearchCriteria(type, kind, categoryId, minPrice, maxPrice, status, q, ownerId);
         return listingService.search(criteria, page, size);
     }
 

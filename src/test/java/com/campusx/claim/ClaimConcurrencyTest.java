@@ -40,7 +40,7 @@ class ClaimConcurrencyTest extends IntegrationTest {
         String owner = tokenOfNewUser();
         long listingId = read(mockMvc.perform(post("/api/v1/listings").header("Authorization", owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("type", "LOST_FOUND", "title", "Found: black wallet",
+                        .content(json(Map.of("type", "LOST_FOUND", "kind", "FOUND", "title", "Found: black wallet",
                                 "description", "Near the canteen", "categoryId", 6))))
                 .andExpect(status().isCreated()).andReturn()).get("id").asLong();
 

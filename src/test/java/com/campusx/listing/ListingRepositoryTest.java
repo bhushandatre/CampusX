@@ -58,7 +58,7 @@ class ListingRepositoryTest {
 
     private Listing save(ListingType type, String title, long categoryId, String price, Instant createdAt) {
         Category category = categories.findById(categoryId).orElseThrow();
-        Listing l = new Listing(owner, type, title + " " + tag, "desc", category,
+        Listing l = new Listing(owner, type, type == ListingType.LOST_FOUND ? LostFoundKind.LOST : null, title + " " + tag, "desc", category,
                 price == null ? null : new BigDecimal(price), null);
         ReflectionTestUtils.setField(l, "createdAt", createdAt);
         return listings.save(l);
@@ -77,7 +77,7 @@ class ListingRepositoryTest {
         save(ListingType.SALE, "Phone", 1, "300", now);
         save(ListingType.LOST_FOUND, "Lost book", 2, null, now);
 
-        var result = search(new ListingSearchCriteria(ListingType.SALE, 2L, new BigDecimal("50"),
+        var result = search(new ListingSearchCriteria(ListingType.SALE, null, 2L, new BigDecimal("50"),
                 new BigDecimal("500"), ListingStatus.OPEN, tag, null), 0, 10);
 
         assertThat(result.getContent()).extracting(Listing::getTitle).containsExactly("Cheap book " + tag);
@@ -89,7 +89,7 @@ class ListingRepositoryTest {
         save(ListingType.SALE, "Hero CYCLE", 3, "2000", now);
         save(ListingType.SALE, "Lamp", 6, "200", now);
 
-        var result = search(new ListingSearchCriteria(null, null, null, null, null, "cycle " + tag, null), 0, 10);
+        var result = search(new ListingSearchCriteria(null, null, null, null, null, null, "cycle " + tag, null), 0, 10);
         assertThat(result.getContent()).extracting(Listing::getTitle).containsExactly("Hero CYCLE " + tag);
     }
 
@@ -99,7 +99,7 @@ class ListingRepositoryTest {
         for (int i = 0; i < 5; i++) {
             save(ListingType.SALE, "Item" + i, 6, "10", base.plusSeconds(i));
         }
-        var criteria = new ListingSearchCriteria(null, null, null, null, null, tag, null);
+        var criteria = new ListingSearchCriteria(null, null, null, null, null, null, tag, null);
 
         Page<Listing> first = search(criteria, 0, 2);
         Page<Listing> last = search(criteria, 2, 2);
@@ -140,11 +140,11 @@ class ListingRepositoryTest {
     void filtersByOwner() {
         save(ListingType.SALE, "Mine", 6, "10", Instant.now());
         User other = users.save(new User("other" + System.nanoTime() + "@campus.edu", "h", "Other", Role.USER));
-        Listing theirs = new Listing(other, ListingType.SALE, "Theirs " + tag, "desc", categories.findById(6L).orElseThrow(),
+        Listing theirs = new Listing(other, ListingType.SALE, null, "Theirs " + tag, "desc", categories.findById(6L).orElseThrow(),
                 new BigDecimal("10"), null);
         listings.save(theirs);
 
-        var result = search(new ListingSearchCriteria(null, null, null, null, null, tag, owner.getId()), 0, 10);
+        var result = search(new ListingSearchCriteria(null, null, null, null, null, null, tag, owner.getId()), 0, 10);
         assertThat(result.getContent()).extracting(Listing::getTitle).containsExactly("Mine " + tag);
     }
 

@@ -70,15 +70,19 @@ public class ListingService {
         }
         if (req.type() == ListingType.LOST_FOUND) {
             price = null;   // lost and found items are never priced
+            if (req.kind() == null) {
+                throw ApiException.badRequest("KIND_REQUIRED", "Say whether you LOST or FOUND this item");
+            }
         }
         Category category = findCategory(req.categoryId());
-        Listing listing = new Listing(userRepository.getReferenceById(ownerId), req.type(), req.title().trim(),
+        Listing listing = new Listing(userRepository.getReferenceById(ownerId), req.type(), req.kind(), req.title().trim(),
                 req.description().trim(), category, price, req.locationText());
         Listing saved = listingRepository.save(listing);
         cache.evictAfterCommit(saved.getId());   // new item must appear in the recent feed
         // Delivered to Kafka by EventPublisher only after this transaction commits.
         events.publishEvent(new ListingCreatedEvent(UUID.randomUUID().toString(), saved.getId(), ownerId,
-                saved.getType().name(), saved.getTitle(), Instant.now()));
+                saved.getType().name(), saved.getKind() == null ? null : saved.getKind().name(), saved.getTitle(),
+                Instant.now()));
         return mapper.toResponse(listingRepository.findWithDetailsById(saved.getId()).orElseThrow());
     }
 
@@ -98,7 +102,7 @@ public class ListingService {
     public PageResponse<ListingResponse> search(ListingSearchCriteria criteria, int page, int size) {
         // The home feed (first page, no filters except type) is the hottest query: cache it for 60 s.
         boolean isHomeFeed = page == 0 && size == FEED_PAGE_SIZE
-                && new ListingSearchCriteria(null, criteria.categoryId(), criteria.minPrice(), criteria.maxPrice(),
+                && new ListingSearchCriteria(null, criteria.kind(), criteria.categoryId(), criteria.minPrice(), criteria.maxPrice(),
                 criteria.status(), criteria.q(), criteria.ownerId()).isEmpty();
         if (isHomeFeed) {
             var cached = cache.getRecent(criteria.type());

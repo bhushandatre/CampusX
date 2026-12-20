@@ -1,6 +1,7 @@
 // Shapes returned by the Spring Boot API (records in com.campusx.*).
 
 export type ListingType = 'LOST_FOUND' | 'SALE'
+export type LostFoundKind = 'LOST' | 'FOUND'
 export type ListingStatus = 'OPEN' | 'RESERVED' | 'CLAIMED' | 'CLOSED'
 
 export interface ApiError {
@@ -33,6 +34,8 @@ export interface Category {
 export interface Listing {
   id: number
   type: ListingType
+  /** LOST or FOUND for lost-and-found posts, null for sale posts. */
+  kind: LostFoundKind | null
   title: string
   description: string
   categoryId: number
@@ -87,7 +90,14 @@ export interface Conversation {
   lastMessagePreview: string
 }
 
-export type NotificationType = 'LISTING_CLAIMED' | 'LISTING_RESERVED' | 'NEW_MESSAGE'
+export type NotificationType = 'LISTING_CLAIMED' | 'LISTING_RESERVED' | 'NEW_MESSAGE' | 'POSSIBLE_MATCH'
+
+/** A post of the opposite kind that probably describes the same item (GET /listings/{id}/matches). */
+export interface Match {
+  listing: Listing
+  score: number
+  reasons: string[]
+}
 
 export interface Notification {
   createdAt: string

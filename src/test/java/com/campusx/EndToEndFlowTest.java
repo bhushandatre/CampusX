@@ -28,7 +28,7 @@ class EndToEndFlowTest extends IntegrationTest {
 
         long listingId = read(mockMvc.perform(post("/api/v1/listings").header("Authorization", owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("type", "LOST_FOUND", "title", "Found: Casio calculator",
+                        .content(json(Map.of("type", "LOST_FOUND", "kind", "FOUND", "title", "Found: Casio calculator",
                                 "description", "Left in room 204", "categoryId", 1))))
                 .andExpect(status().isCreated()).andReturn()).get("id").asLong();
 
@@ -39,8 +39,15 @@ class EndToEndFlowTest extends IntegrationTest {
         await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(200)).untilAsserted(() -> {
             JsonNode page = read(mockMvc.perform(get("/api/v1/notifications").header("Authorization", owner))
                     .andExpect(status().isOk()).andReturn());
-            assertThat(page.get("items").size()).isEqualTo(1);
-            holder[0] = page.get("items").get(0);
+            // Filter by type: the matcher may also add POSSIBLE_MATCH alerts if other tests posted a similar LOST item
+            JsonNode claimed = null;
+            for (JsonNode item : page.get("items")) {
+                if ("LISTING_CLAIMED".equals(item.get("type").asString())) {
+                    claimed = item;
+                }
+            }
+            assertThat(claimed).isNotNull();
+            holder[0] = claimed;
         });
 
         JsonNode notification = holder[0];
@@ -52,7 +59,7 @@ class EndToEndFlowTest extends IntegrationTest {
         mockMvc.perform(post("/api/v1/notifications/" + createdAt + "/read").header("Authorization", owner))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/notifications").header("Authorization", owner))
-                .andExpect(jsonPath("$.items[0].read").value(true));
+                .andExpect(jsonPath("$.items[?(@.createdAt == '" + createdAt + "')].read").value(true));
 
         // Another user cannot mark it: their partition has no such item
         mockMvc.perform(post("/api/v1/notifications/" + createdAt + "/read").header("Authorization", finder))

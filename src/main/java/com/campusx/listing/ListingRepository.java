@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -22,4 +24,10 @@ public interface ListingRepository extends JpaRepository<Listing, Long>, JpaSpec
 
     @EntityGraph(attributePaths = {"owner", "category"})
     Optional<Listing> findWithDetailsById(Long id);
+
+    /** Matcher candidates; served by index (type, kind, status, created_at) from V2. */
+    @EntityGraph(attributePaths = {"owner", "category"})
+    List<Listing> findByTypeAndKindAndStatusAndCreatedAtAfterAndOwnerIdNot(
+            ListingType type, LostFoundKind kind, ListingStatus status, Instant createdAfter, Long ownerId,
+            Pageable pageable);
 }

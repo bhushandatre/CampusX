@@ -39,6 +39,10 @@ public class Listing {
     @Column(nullable = false)
     private ListingType type;
 
+    /** LOST or FOUND for LOST_FOUND listings, null for SALE. */
+    @Enumerated(EnumType.STRING)
+    private LostFoundKind kind;
+
     @Column(nullable = false)
     private String title;
 
@@ -75,10 +79,11 @@ public class Listing {
     protected Listing() {
     }
 
-    public Listing(User owner, ListingType type, String title, String description, Category category,
-                   BigDecimal price, String locationText) {
+    public Listing(User owner, ListingType type, LostFoundKind kind, String title, String description,
+                   Category category, BigDecimal price, String locationText) {
         this.owner = owner;
         this.type = type;
+        this.kind = type == ListingType.LOST_FOUND ? kind : null;
         this.title = title;
         this.description = description;
         this.category = category;
@@ -137,6 +142,10 @@ public class Listing {
 
     public ListingType getType() {
         return type;
+    }
+
+    public LostFoundKind getKind() {
+        return kind;
     }
 
     public String getTitle() {

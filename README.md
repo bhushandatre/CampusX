@@ -74,7 +74,7 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 |---|---|---|
 | POST | /auth/register, /auth/login, /auth/refresh, /auth/logout | Account and tokens (15 min access JWT, 7 day rotating refresh token) |
 | GET | /users/me | Current profile |
-| POST / GET | /listings | Create (10/hour/user) / search: type, categoryId, minPrice, maxPrice, status, q, page, size ≤ 50 |
+| POST / GET | /listings | Create (10/hour/user; `kind` LOST or FOUND required for LOST_FOUND) / search: type, kind, categoryId, minPrice, maxPrice, status, q, page, size ≤ 50 |
 | GET / PATCH | /listings/{id} | Detail (cached) / edit own listing with `version` (409 if stale) |
 | POST | /listings/{id}/close | Close own listing |
 | POST | /listings/{id}/images/upload-url | Pre-signed S3 PUT URL (JPEG/PNG, ≤ 2 MB, ≤ 3 per listing) |
@@ -83,6 +83,7 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 | GET | /conversations, /conversations/{id}/messages | My chats / messages by cursor |
 | GET / POST | /notifications, /notifications/{createdAt}/read | My notifications / mark read |
 | GET | /listings/{id}/claim | Who claimed/reserved (owner and claimant only) |
+| GET | /listings/{id}/matches | Possible matches for my LOST or FOUND post, best first (owner only) |
 | GET | /categories | Seeded categories |
 | GET | /actuator/health | DB, Redis, Kafka, DynamoDB status |
 
@@ -99,6 +100,7 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 | Images | Bytes go client ↔ S3 via pre-signed URLs; type and size are part of the signature. Private bucket. | Upload through the API: simpler client, but the server pays memory and bandwidth for every file. |
 | Search | Specification-built `WHERE` with `LIKE` for keywords; index `(status, type, created_at)` for the feed. FULLTEXT index is in place for `MATCH ... AGAINST`. | Elasticsearch/OpenSearch for relevance ranking at large scale. |
 | Auth | Stateless HS256 JWT (15 min), refresh tokens stored as SHA-256 hashes and rotated on use. | Server sessions: easy revocation, but sticky state across instances. |
+| Lost/found matching | Kafka consumer (group `campusx-matcher`) on `listing.created` scores the new post against OPEN posts of the opposite kind from the last 14 days: category 35, keyword overlap 45, place 10, time 10; ≥ 50 and ≥ 1 shared word is a match. Top 3 are saved in `listing_matches` (unique pair) and both owners get a POSSIBLE_MATCH alert. Async so posting stays fast. | Synchronous matching in the create request (slower posts), or Elasticsearch `more_like_this` / embeddings for synonyms ("specs" vs "glasses"). |
 | Local S3 | LocalStack 4.9 (community, pinned). MinIO no longer publishes images on Docker Hub. | MinIO from `quay.io/minio/minio` works too, with the same endpoint override. |
 
 ## Cache latency (GET /listings home feed)
@@ -137,6 +139,14 @@ and filters. Re-measure with k6 on your own machine: `load/listings-feed.js`.
 Code: `frontend/src` (`api.ts` is the typed API client, `pages/` one file per screen).
 
 ![Desktop](docs/screenshots/desktop.png)
+
+## Lost and found matching
+
+Post "I lost something" or "I found something". When a new post looks like one of the opposite kind,
+both people get a 🔎 alert, and the owner's listing page shows **Possible matches** with the reasons.
+Scoring lives in `MatchScorer` (plain, explainable rules, unit tested); see the design table above.
+
+<img src="docs/screenshots/matching.png" width="300" alt="Possible matches on a lost post">
 
 ## Docs
 

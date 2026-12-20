@@ -7,6 +7,7 @@ import { formatPrice, timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { Placeholder } from '../components/Placeholder'
 import { Avatar, Button, ErrorBox, PageSpinner, StatusBadge, TypeBadge } from '../components/ui'
+import type { Match } from '../types'
 import { BackIcon, ChatIcon, PinIcon } from '../components/icons'
 import { PhotoUploader } from '../components/PhotoUploader'
 
@@ -29,6 +30,14 @@ export function ListingPage() {
     queryFn: () => api.getClaim(id),
     enabled: !!l && taken,
     retry: false,
+  })
+
+  // Owner of a lost/found post sees posts of the opposite kind that probably describe the same item.
+  const matches = useQuery({
+    queryKey: ['matches', id],
+    queryFn: () => api.matches(id),
+    enabled: !!l && isOwner && l.type === 'LOST_FOUND',
+    refetchInterval: 30_000,
   })
 
   const refresh = () => {
@@ -74,7 +83,7 @@ export function ListingPage() {
 
         <div className="space-y-5 px-4 pt-4 md:px-0 md:pt-0">
           <div>
-            <div className="flex flex-wrap items-center gap-2"><TypeBadge type={l.type} /><StatusBadge status={l.status} />
+            <div className="flex flex-wrap items-center gap-2"><TypeBadge type={l.type} kind={l.kind} /><StatusBadge status={l.status} />
               <span className="text-xs text-muted">{l.categoryName}</span></div>
             <h2 className="mt-2 text-2xl font-extrabold leading-tight">{l.title}</h2>
             {l.type === 'SALE' && <p className="mt-1 text-2xl font-bold text-brand">{formatPrice(l.price)}</p>}
@@ -113,6 +122,10 @@ export function ListingPage() {
             </div>
           )}
 
+          {isOwner && l.type === 'LOST_FOUND' && l.status !== 'CLOSED' && matches.data && (
+            <PossibleMatches matches={matches.data} mineIsLost={l.kind === 'LOST'} />
+          )}
+
           <ErrorBox error={claimMutation.error instanceof ApiRequestError && claimMutation.error.status === 409
             ? new Error('Someone else got there first. This item is no longer available.') : claimMutation.error} />
           <ErrorBox error={closeMutation.error} />
@@ -141,5 +154,47 @@ export function ListingPage() {
         </div>
       )}
     </div>
+  )
+}
+
+function PossibleMatches({ matches, mineIsLost }: { matches: Match[]; mineIsLost: boolean }) {
+  return (
+    <section className="rounded-2xl border border-line bg-card p-3.5">
+      <h3 className="font-semibold">🔎 Possible matches</h3>
+      {matches.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">
+          {mineIsLost
+            ? "Nothing yet. We'll alert you as soon as someone posts a found item that looks like yours."
+            : "Nobody has posted a matching lost item yet. We'll alert you and them if one appears."}
+        </p>
+      ) : (
+        <>
+          <p className="mt-0.5 text-sm text-muted">
+            {mineIsLost ? 'Someone may have found your item. Open it to check and claim it.' : 'These people may have lost this item. Message them to check.'}
+          </p>
+          <ul className="mt-3 space-y-2">
+            {matches.map((m) => (
+              <li key={m.listing.id}>
+                <Link to={`/listings/${m.listing.id}`} className="flex items-center gap-3 rounded-xl border border-line p-2 hover:border-brand/40">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-paper">
+                    {m.listing.imageUrls[0]
+                      ? <img src={m.listing.imageUrls[0]} alt="" className="h-full w-full object-cover" />
+                      : <Placeholder listing={m.listing} />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold">{m.listing.title}</p>
+                    <p className="line-clamp-2 text-xs text-muted">{m.reasons.join(' · ')}</p>
+                    <p className="text-xs text-muted">{m.listing.ownerName} · {timeAgo(m.listing.createdAt)}</p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${m.score >= 75 ? 'bg-ok-soft text-ok' : 'bg-accent-soft text-[#8a5a00]'}`}>
+                    {m.score >= 75 ? 'Strong' : 'Likely'}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   )
 }

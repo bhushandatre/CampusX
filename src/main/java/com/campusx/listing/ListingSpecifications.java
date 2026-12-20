@@ -27,6 +27,9 @@ public final class ListingSpecifications {
         if (c.type() != null) {
             parts.add((root, query, cb) -> cb.equal(root.get("type"), c.type()));
         }
+        if (c.kind() != null) {
+            parts.add((root, query, cb) -> cb.equal(root.get("kind"), c.kind()));
+        }
         if (c.status() != null) {
             parts.add((root, query, cb) -> cb.equal(root.get("status"), c.status()));
         }

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiRequestError, uploadImage } from '../api'
-import type { ListingType } from '../types'
+import type { ListingType, LostFoundKind } from '../types'
 import { PageHeader } from '../components/Layout'
 import { Button, ErrorBox, Field, Input, PageSpinner, TextArea } from '../components/ui'
 import { BackIcon, CameraIcon, LifebuoyIcon, TagIcon, XIcon } from '../components/icons'
@@ -19,6 +19,7 @@ export function ListingFormPage() {
   const existing = useQuery({ queryKey: ['listing', editId], queryFn: () => api.listing(editId!), enabled: editId != null })
 
   const [type, setType] = useState<ListingType>('LOST_FOUND')
+  const [kind, setKind] = useState<LostFoundKind | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [categoryId, setCategoryId] = useState<number | ''>('')
@@ -33,6 +34,7 @@ export function ListingFormPage() {
     const l = existing.data
     if (!l) return
     setType(l.type)
+    setKind(l.kind)
     setTitle(l.title)
     setDescription(l.description)
     setCategoryId(l.categoryId)
@@ -53,11 +55,16 @@ export function ListingFormPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (editId == null && type === 'LOST_FOUND' && !kind) {
+      setError(new Error('Choose whether you lost this item or found it.'))
+      return
+    }
     setBusy(true)
     setError(null)
     setFieldErrors({})
     const body = {
       type,
+      kind: type === 'LOST_FOUND' ? kind : null,
       title: title.trim(),
       description: description.trim(),
       categoryId: Number(categoryId),
@@ -105,6 +112,27 @@ export function ListingFormPage() {
           </div>
         )}
 
+        {editId == null && type === 'LOST_FOUND' && (
+          <div>
+            <span className="mb-1.5 block text-sm font-medium">What happened?</span>
+            <div className="flex gap-1 rounded-xl bg-line/60 p-1" role="radiogroup" aria-label="Lost or found">
+              {([['LOST', '😟 I lost something'], ['FOUND', '🙌 I found something']] as const).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => { setKind(k); setError(null) }}
+                  className={`flex-1 rounded-lg py-2 text-sm font-semibold transition ${kind === k ? (k === 'LOST' ? 'bg-card text-lost shadow-sm' : 'bg-card text-ok shadow-sm') : 'text-muted'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {kind && (
+              <p className="mt-1.5 text-xs text-muted">
+                {kind === 'LOST'
+                  ? "We'll alert you if someone posts a matching found item."
+                  : "We'll alert the owner if their lost post looks like this."}
+              </p>
+            )}
+          </div>
+        )}
+
         {editId == null && (
           <div>
             <span className="mb-1.5 block text-sm font-medium">Photos <span className="font-normal text-muted">(up to 3, JPEG/PNG, 2 MB each)</span></span>
@@ -131,7 +159,7 @@ export function ListingFormPage() {
 
         <Field label="Title" error={fieldErrors.title}>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120}
-            placeholder={type === 'SALE' ? 'Hero Sprint cycle, 26 inch' : 'Found: black wallet near canteen'} />
+            placeholder={type === 'SALE' ? 'Hero Sprint cycle, 26 inch' : kind === 'LOST' ? 'Lost: black leather wallet' : 'Found: black wallet near canteen'} />
         </Field>
         <Field label="Description" error={fieldErrors.description}>
           <TextArea value={description} onChange={(e) => setDescription(e.target.value)} required rows={4} maxLength={5000}

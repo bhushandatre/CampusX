@@ -1,5 +1,5 @@
 import type {
-  Category, Claim, Conversation, CursorPage, Listing, ListingStatus, ListingType, Message,
+  Category, Claim, Conversation, CursorPage, Listing, ListingStatus, ListingType, LostFoundKind, Match, Message,
   Notification, Page, Tokens, UploadUrl, User,
 } from './types'
 
@@ -102,6 +102,7 @@ const enc = encodeURIComponent
 
 export interface SearchParams {
   type?: ListingType
+  kind?: LostFoundKind
   categoryId?: number
   minPrice?: number
   maxPrice?: number
@@ -114,6 +115,7 @@ export interface SearchParams {
 
 export interface ListingInput {
   type: ListingType
+  kind?: LostFoundKind | null
   title: string
   description: string
   categoryId: number
@@ -143,6 +145,7 @@ export const api = {
   closeListing: (id: number) => request<Listing>('POST', `/listings/${id}/close`),
   claim: (id: number) => request<Claim>('POST', `/listings/${id}/claim`),
   getClaim: (id: number) => request<Claim>('GET', `/listings/${id}/claim`),
+  matches: (id: number) => request<Match[]>('GET', `/listings/${id}/matches`),
 
   uploadUrl: (id: number, contentType: string, contentLength: number) =>
     request<UploadUrl>('POST', `/listings/${id}/images/upload-url`, { contentType, contentLength }),

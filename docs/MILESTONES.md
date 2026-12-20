@@ -268,3 +268,27 @@ guards cost. Step-by-step in [DEPLOY_AWS.md](DEPLOY_AWS.md).
 1. How did you deploy on AWS, and why an IAM role instead of keys? (Instance profile, short-lived rotating credentials, least privilege, nothing to leak.)
 2. What would you change for production scale? (RDS, ElastiCache, MSK, ALB + several app instances, SSM instead of SSH.)
 3. Scale to 100× users: what breaks first? (DB reads → replicas + cache, Kafka partitions, move to managed services, split notifications into a service.)
+
+---
+
+## Extra: lost and found matching
+
+**What and why.** A lost post is only useful if the finder sees it. Each LOST_FOUND post now has a `kind`
+(LOST or FOUND, Flyway V2 adds the column and backfills it). The `listing.created` event already existed, so a
+second consumer group (`campusx-matcher`) reads it without touching the notification consumer: Kafka gives each
+group its own offsets. `MatchScorer` gives 0 to 100 points (same category 35, shared keywords 45 using the overlap
+coefficient, same place 10, posted close together 10) and needs at least one shared word. The top 3 pairs above 50
+are stored in `listing_matches` with `UNIQUE(lost_listing_id, found_listing_id)` so a redelivered event cannot create
+duplicates, and the notification key `eventId-listingId` keeps alerts idempotent too.
+
+**Run:**
+```bash
+./mvnw test -Dtest='Match*'
+# post a LOST item, then a FOUND one with similar words, then:
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/listings/1/matches
+```
+
+**Interview questions**
+1. Why a separate consumer group instead of calling the matcher from the notification consumer? (Independent offsets, scaling and failures; one slow consumer does not delay the other.)
+2. How do you stop duplicate matches when Kafka redelivers? (Unique pair constraint plus an exists check, and deterministic notification keys: at-least-once delivery, idempotent effects.)
+3. How would you make matching smarter? (TF-IDF so rare words like "fx-991ex" count more, embeddings for synonyms, image similarity, and user feedback on which matches were right.)

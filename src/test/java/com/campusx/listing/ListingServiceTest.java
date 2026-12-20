@@ -58,7 +58,8 @@ class ListingServiceTest {
     }
 
     private static Listing listing(User owner, ListingType type) {
-        Listing l = new Listing(owner, type, "Title", "Desc", category(),
+        Listing l = new Listing(owner, type, type == ListingType.LOST_FOUND ? LostFoundKind.FOUND : null,
+                "Title", "Desc", category(),
                 type == ListingType.SALE ? new BigDecimal("100") : null, null);
         ReflectionTestUtils.setField(l, "id", 10L);
         return l;
@@ -66,7 +67,7 @@ class ListingServiceTest {
 
     @Test
     void saleWithoutPriceIsRejected() {
-        var req = new CreateListingRequest(ListingType.SALE, "Cycle", "Blue cycle", 1L, null, null);
+        var req = new CreateListingRequest(ListingType.SALE, null, "Cycle", "Blue cycle", 1L, null, null);
         assertThatThrownBy(() -> service.create(1L, req))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("code", "PRICE_REQUIRED");
@@ -85,12 +86,18 @@ class ListingServiceTest {
             return l;
         });
 
-        var res = service.create(1L, new CreateListingRequest(ListingType.LOST_FOUND, "ID card", "Found near library",
+        var res = service.create(1L, new CreateListingRequest(ListingType.LOST_FOUND, LostFoundKind.FOUND, "ID card", "Found near library",
                 1L, new BigDecimal("50"), "Library"));
 
         assertThat(res.price()).isNull();
         assertThat(res.status()).isEqualTo(ListingStatus.OPEN);
         assertThat(res.categoryName()).isEqualTo("Books");
+    }
+
+    @Test
+    void lostFoundNeedsKind() {
+        var req = new CreateListingRequest(ListingType.LOST_FOUND, null, "Wallet", "Brown", 1L, null, null);
+        assertThatThrownBy(() -> service.create(1L, req)).hasFieldOrPropertyWithValue("code", "KIND_REQUIRED");
     }
 
     @Test

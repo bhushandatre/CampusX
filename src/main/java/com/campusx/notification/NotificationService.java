@@ -3,6 +3,7 @@ package com.campusx.notification;
 import com.campusx.common.ApiException;
 import com.campusx.common.CursorPage;
 import com.campusx.events.ListingClaimedEvent;
+import com.campusx.events.ListingCreatedEvent;
 import com.campusx.events.MessageSentEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,12 @@ public class NotificationService {
     public void onMessageSent(MessageSentEvent e) {
         store(e.recipientId(), e.occurredAt(), e.eventId(), NotificationType.NEW_MESSAGE, e.listingId(),
                 "New message: " + e.preview());
+    }
+
+    /** listingId is the recipient's own listing, so tapping the alert opens it and its matches. */
+    public void onPossibleMatch(Long userId, Long listingId, ListingCreatedEvent e, String text) {
+        // eventId + listingId keeps the key unique per recipient and stable across replays
+        store(userId, e.occurredAt(), e.eventId() + "-" + listingId, NotificationType.POSSIBLE_MATCH, listingId, text);
     }
 
     public CursorPage<NotificationResponse> list(Long userId, String cursor, int limit) {

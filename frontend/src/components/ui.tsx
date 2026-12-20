@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
-import type { ListingStatus, ListingType } from '../types'
+import type { ListingStatus, ListingType, LostFoundKind } from '../types'
 import { initials } from '../format'
 
 type Variant = 'primary' | 'accent' | 'outline' | 'ghost' | 'danger'
@@ -89,10 +89,11 @@ export function Avatar({ name, size = 40 }: { name: string | null | undefined; s
   )
 }
 
-export function TypeBadge({ type }: { type: ListingType }) {
-  return type === 'SALE'
-    ? <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-[#8a5a00]">For sale</span>
-    : <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">Lost &amp; found</span>
+export function TypeBadge({ type, kind }: { type: ListingType; kind?: LostFoundKind | null }) {
+  if (type === 'SALE') return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-[#8a5a00]">For sale</span>
+  if (kind === 'LOST') return <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">Lost</span>
+  if (kind === 'FOUND') return <span className="rounded-full bg-ok-soft px-2 py-0.5 text-xs font-semibold text-ok">Found</span>
+  return <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">Lost &amp; found</span>
 }
 
 const statusStyle: Record<ListingStatus, [string, string]> = {

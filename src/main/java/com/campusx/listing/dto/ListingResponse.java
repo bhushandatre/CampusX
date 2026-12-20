@@ -2,6 +2,7 @@ package com.campusx.listing.dto;
 
 import com.campusx.listing.ListingStatus;
 import com.campusx.listing.ListingType;
+import com.campusx.listing.LostFoundKind;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -10,6 +11,7 @@ import java.util.List;
 public record ListingResponse(
         Long id,
         ListingType type,
+        LostFoundKind kind,
         String title,
         String description,
         Long categoryId,
@@ -29,7 +31,7 @@ public record ListingResponse(
      * treat an instance method like withImageUrls(..) returning ListingResponse as a fluent setter.
      */
     public static ListingResponse copyWithImageUrls(ListingResponse r, List<String> urls) {
-        return new ListingResponse(r.id, r.type, r.title, r.description, r.categoryId, r.categoryName, r.price,
+        return new ListingResponse(r.id, r.type, r.kind, r.title, r.description, r.categoryId, r.categoryName, r.price,
                 r.status, r.locationText, r.ownerId, r.ownerName, r.version, r.createdAt, r.updatedAt, urls);
     }
 }

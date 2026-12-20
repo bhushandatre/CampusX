@@ -37,6 +37,7 @@ public class KafkaConfig {
                 topic(Topics.LISTING_CREATED, partitions),
                 topic(Topics.LISTING_CLAIMED, partitions),
                 topic(Topics.MESSAGE_SENT, partitions),
+                topic(Topics.LISTING_CREATED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.LISTING_CLAIMED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.MESSAGE_SENT + Topics.DLT_SUFFIX, partitions));
     }
