@@ -1,5 +1,6 @@
 package com.campusx.common;
 
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,8 +47,8 @@ public class GlobalExceptionHandler {
     }
 
     /** Constraint annotations on @RequestParam / @PathVariable failed (e.g. size > 50). */
-    @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ApiError> handleMethodValidation(HandlerMethodValidationException ex) {
+    @ExceptionHandler({HandlerMethodValidationException.class, ConstraintViolationException.class})
+    public ResponseEntity<ApiError> handleMethodValidation(Exception ex) {
         return ResponseEntity.badRequest().body(ApiError.of("VALIDATION_FAILED", "Request parameters are invalid"));
     }
 
