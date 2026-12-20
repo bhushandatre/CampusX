@@ -1,6 +1,8 @@
 package com.campusx.media;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -25,6 +27,22 @@ public class ListingImage {
     @Column(nullable = false)
     private int position;
 
+    /** PENDING until ImageProcessor has checked the file, made a thumbnail and hashed it. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status = Status.PENDING;
+
+    @Column(name = "thumb_key")
+    private String thumbKey;
+
+    /** 64-bit difference hash (see PerceptualHash); similar photos have hashes a few bits apart. */
+    private Long dhash;
+
+    @Column(name = "processed_at")
+    private java.time.Instant processedAt;
+
+    public enum Status { PENDING, READY, REJECTED }
+
     protected ListingImage() {
     }
 
@@ -48,5 +66,24 @@ public class ListingImage {
 
     public int getPosition() {
         return position;
+    }
+
+    public void markReady(String thumbKey, long dhash, java.time.Instant at) {
+        this.status = Status.READY;
+        this.thumbKey = thumbKey;
+        this.dhash = dhash;
+        this.processedAt = at;
+    }
+
+    public Status getStatus() {
+        return status;
+    }
+
+    public String getThumbKey() {
+        return thumbKey;
+    }
+
+    public Long getDhash() {
+        return dhash;
     }
 }

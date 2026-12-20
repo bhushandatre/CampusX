@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -44,6 +45,13 @@ public class ModerationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void moderate(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                          @Valid @RequestBody ModerateRequest request) {
-        moderationService.moderate(user.id(), id, request.action());
+        moderationService.moderate(user.id(), id, request.action(), request.note());
+    }
+
+    /** Who did what, newest first. Page with ?before={smallest id seen}. */
+    @GetMapping("/api/v1/admin/audit")
+    public List<AuditLog.Entry> audit(@RequestParam(required = false) Long before,
+                                      @RequestParam(defaultValue = "50") int limit) {
+        return moderationService.auditTrail(before, limit);
     }
 }

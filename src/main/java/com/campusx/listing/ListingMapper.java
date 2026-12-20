@@ -17,6 +17,8 @@ public interface ListingMapper {
     @Mapping(target = "categoryName", source = "category.name")
     @Mapping(target = "ownerId", source = "owner.id")
     @Mapping(target = "ownerName", source = "owner.name")
+    @Mapping(target = "ownerRating", source = "owner.ratingAverage")
+    @Mapping(target = "ownerRatingCount", source = "owner.ratingCount")
     @Mapping(target = "imageUrls", expression = "java(java.util.List.of())")
     ListingResponse toResponse(Listing listing);
 

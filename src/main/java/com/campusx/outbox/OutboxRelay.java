@@ -36,17 +36,19 @@ public class OutboxRelay {
     private final JdbcTemplate jdbc;
     private final KafkaTemplate<String, String> kafka;
     private final TransactionTemplate tx;
+    private final TraceCarrier traces;
 
     public OutboxRelay(JdbcTemplate jdbc, KafkaTemplate<String, String> kafka, TransactionTemplate tx,
-                       MeterRegistry meters) {
+                       MeterRegistry meters, TraceCarrier traces) {
         this.jdbc = jdbc;
         this.kafka = kafka;
         this.tx = tx;
+        this.traces = traces;
         Gauge.builder("campusx.outbox.pending", this, OutboxRelay::pending)
                 .description("Events written but not yet published to Kafka").register(meters);
     }
 
-    private record Row(long id, String topic, String key, String payload) {
+    private record Row(long id, String topic, String key, String payload, String traceParent) {
     }
 
     @Scheduled(fixedDelayString = "${campusx.outbox.poll-interval:200ms}")
@@ -59,13 +61,17 @@ public class OutboxRelay {
 
     private int relayBatch() {
         List<Row> rows = jdbc.query("""
-                SELECT id, topic, msg_key, payload FROM outbox_events
+                SELECT id, topic, msg_key, payload, trace_parent FROM outbox_events
                 WHERE sent_at IS NULL ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED""",
-                (rs, i) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)), BATCH);
+                (rs, i) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
+                BATCH);
         int sent = 0;
         for (Row row : rows) {
             try {
-                kafka.send(row.topic(), row.key(), row.payload()).get(10, TimeUnit.SECONDS);
+                // Continue the trace of the request that wrote the row, so Jaeger shows
+                // HTTP request -> outbox relay -> Kafka send -> consumer as one trace.
+                traces.runInTrace(row.traceParent(), "outbox relay " + row.topic(),
+                        () -> kafka.send(row.topic(), row.key(), row.payload()).get(10, TimeUnit.SECONDS));
             } catch (Exception ex) {
                 log.warn("Outbox relay could not publish event {} to {}; will retry", row.id(), row.topic(), ex);
                 jdbc.update("UPDATE outbox_events SET attempts = attempts + 1 WHERE id = ?", row.id());

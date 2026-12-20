@@ -36,9 +36,12 @@ public class ModerationService {
     private final RefreshTokenRepository refreshTokens;
     private final ListingCache cache;
     private final MeterRegistry meters;
+    private final AuditLog audit;
 
     public ModerationService(ReportRepository reports, ListingRepository listings, UserRepository users,
-                             RefreshTokenRepository refreshTokens, ListingCache cache, MeterRegistry meters) {
+                             RefreshTokenRepository refreshTokens, ListingCache cache, MeterRegistry meters,
+                             AuditLog audit) {
+        this.audit = audit;
         this.reports = reports;
         this.listings = listings;
         this.users = users;
@@ -88,26 +91,43 @@ public class ModerationService {
     }
 
     @Transactional
-    public void moderate(Long adminId, Long listingId, Action action) {
+    public void moderate(Long adminId, Long listingId, Action action, String note) {
         Listing listing = listings.findWithDetailsById(listingId)
                 .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Listing " + listingId + " not found"));
         ReportStatus outcome = action == Action.DISMISS ? ReportStatus.DISMISSED : ReportStatus.ACTIONED;
-        reports.findByListingIdAndStatus(listingId, ReportStatus.OPEN).forEach(r -> r.resolve(outcome, adminId));
+        List<Report> open = reports.findByListingIdAndStatus(listingId, ReportStatus.OPEN);
+        open.forEach(r -> r.resolve(outcome, adminId));
+        String details = "\"" + listing.getTitle() + "\", " + open.size() + " open report(s)"
+                + (note == null || note.isBlank() ? "" : ". Note: " + note.trim());
         switch (action) {
-            case DISMISS -> listing.unhide();
-            case REMOVE -> listing.remove();
-            case BAN_OWNER -> {
+            case DISMISS -> {
+                listing.unhide();
+                audit.record(adminId, "DISMISS_REPORTS", "LISTING", listingId, details);
+            }
+            case REMOVE -> {
                 listing.remove();
+                audit.record(adminId, "REMOVE_LISTING", "LISTING", listingId, details);
+            }
+            case BAN_OWNER -> {
                 User owner = listing.getOwner();
                 if (owner.getId().equals(adminId)) {
                     throw ApiException.badRequest("CANNOT_BAN_SELF", "You cannot ban yourself");
                 }
+                listing.remove();
                 owner.ban();
                 refreshTokens.revokeAllForUser(owner.getId());   // access tokens die within 15 minutes
+                audit.record(adminId, "REMOVE_LISTING", "LISTING", listingId, details);
+                audit.record(adminId, "BAN_USER", "USER", owner.getId(),
+                        owner.getName() + " (" + owner.getEmail() + "), for listing " + listingId);
             }
         }
         cache.evictAfterCommit(listingId);
         meters.counter("campusx.moderation.actions", "action", action.name()).increment();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditLog.Entry> auditTrail(Long before, int limit) {
+        return audit.recent(before, limit);
     }
 
     private static ApiException alreadyReported() {

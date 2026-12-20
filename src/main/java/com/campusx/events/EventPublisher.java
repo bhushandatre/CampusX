@@ -50,4 +50,14 @@ public class EventPublisher {
     public void on(EmailRequestedEvent event) {
         outbox.write(Topics.EMAIL_REQUESTED, event.to(), event);
     }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
+    public void on(ImageUploadedEvent event) {
+        outbox.write(Topics.IMAGE_UPLOADED, String.valueOf(event.listingId()), event);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
+    public void on(PriceDroppedEvent event) {
+        outbox.write(Topics.PRICE_DROPPED, String.valueOf(event.listingId()), event);
+    }
 }

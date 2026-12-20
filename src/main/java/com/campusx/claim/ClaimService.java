@@ -73,6 +73,15 @@ public class ClaimService {
         return listing.getType() == ListingType.SALE ? reserve(listing, user) : request(listing, user, answer);
     }
 
+    /** An accepted offer reserves the item for that buyer, with the same race protection as "Reserve". */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public ClaimResponse reserveFor(Listing listing, User buyer) {
+        if (listing.getStatus() != ListingStatus.OPEN) {
+            throw alreadyTaken();
+        }
+        return reserve(listing, buyer);
+    }
+
     private ClaimResponse reserve(Listing listing, User buyer) {
         listing.markTaken();
         try {

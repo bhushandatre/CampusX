@@ -43,7 +43,11 @@ public class KafkaConfig {
                 topic(Topics.CLAIM_UPDATED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.LISTING_CREATED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.LISTING_CLAIMED + Topics.DLT_SUFFIX, partitions),
-                topic(Topics.MESSAGE_SENT + Topics.DLT_SUFFIX, partitions));
+                topic(Topics.MESSAGE_SENT + Topics.DLT_SUFFIX, partitions),
+                topic(Topics.IMAGE_UPLOADED, partitions),
+                topic(Topics.IMAGE_UPLOADED + Topics.DLT_SUFFIX, partitions),
+                topic(Topics.PRICE_DROPPED, partitions),
+                topic(Topics.PRICE_DROPPED + Topics.DLT_SUFFIX, partitions));
     }
 
     private static NewTopic topic(String name, int partitions) {

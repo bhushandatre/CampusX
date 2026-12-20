@@ -24,13 +24,20 @@ import java.util.TreeSet;
  * Jaccard because a short title ("Lost calculator") vs a long one should still score high when every word
  * of the short one appears in the long one.
  *
+ * Photos (once the image worker has hashed them): up to 25 extra points when the closest pair of photos is
+ * within 12 of 64 bits (perceptual hash, see PerceptualHash), capped at 100 in total. Near-identical photos
+ * (8 bits or fewer) in the same category count as a match even without a shared word, because people
+ * describe the same item differently ("specs" vs "glasses") but a photo is a photo.
+ *
  * Deliberately simple and explainable. Upgrades: TF-IDF weights so rare words ("fx-991ex") count more than
- * common ones, embeddings for synonyms ("specs" vs "glasses"), or image similarity.
+ * common ones, embeddings for synonyms, or image embeddings instead of perceptual hashes.
  */
 @Component
 public class MatchScorer {
 
     public static final int THRESHOLD = 50;
+    static final int PHOTO_MAX_DISTANCE = 12;
+    static final int PHOTO_SURE_DISTANCE = 8;
     static final Duration WINDOW = Duration.ofDays(14);
 
     private static final Set<String> STOPWORDS = Set.of(
@@ -41,13 +48,18 @@ public class MatchScorer {
             "after", "before", "back", "written", "while", "during", "last", "class", "lecture", "kept", "put", "got",
             "will", "can", "could", "call", "contact", "dm", "thanks", "also", "but", "not", "no", "all", "very");
 
-    public record Result(int score, List<String> reasons, Set<String> sharedWords) {
+    public record Result(int score, List<String> reasons, Set<String> sharedWords, boolean photosAlike) {
         public boolean isMatch() {
-            return score >= THRESHOLD && !sharedWords.isEmpty();
+            return score >= THRESHOLD && (!sharedWords.isEmpty() || photosAlike);
         }
     }
 
     public Result score(Listing a, Listing b) {
+        return score(a, b, null);
+    }
+
+    /** @param photoDistance smallest Hamming distance between the two posts' photo hashes, or null if either has none */
+    public Result score(Listing a, Listing b, Integer photoDistance) {
         List<String> reasons = new ArrayList<>();
         double points = 0;
 
@@ -84,7 +96,15 @@ public class MatchScorer {
             reasons.add(days == 0 ? "Posted the same day" : "Posted " + days + (days == 1 ? " day" : " days") + " apart");
         }
 
-        return new Result((int) Math.round(points), reasons, shared);
+        boolean sameCategory = a.getCategory().getId().equals(b.getCategory().getId());
+        boolean photosAlike = false;
+        if (photoDistance != null && photoDistance <= PHOTO_MAX_DISTANCE) {
+            points += 25 * (1 - (double) photoDistance / (PHOTO_MAX_DISTANCE + 1));
+            reasons.add(photoDistance <= PHOTO_SURE_DISTANCE ? "Photos look almost the same" : "Photos look alike");
+            photosAlike = sameCategory && photoDistance <= PHOTO_SURE_DISTANCE;
+        }
+
+        return new Result((int) Math.min(100, Math.round(points)), reasons, shared, photosAlike);
     }
 
     /** Lower-case words without punctuation and stopwords, reduced to singular ("keys" -> "key"). */

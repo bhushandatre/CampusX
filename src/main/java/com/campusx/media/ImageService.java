@@ -7,7 +7,9 @@ import com.campusx.listing.Listing;
 import com.campusx.listing.ListingCache;
 import com.campusx.listing.ListingRepository;
 import com.campusx.listing.ListingStatus;
+import com.campusx.events.ImageUploadedEvent;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -43,8 +45,9 @@ public class ImageService {
     private final ListingCache cache;
     private final Executor executor;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public ImageService(ListingRepository listingRepository, ListingImageRepository imageRepository,
+    public ImageService(ApplicationEventPublisher events, ListingRepository listingRepository, ListingImageRepository imageRepository,
                         S3Presigner presigner, AwsProperties aws, ImageProperties props, ListingCache cache,
                         @Qualifier(AsyncConfig.APP_EXECUTOR) Executor executor, Clock clock) {
         this.listingRepository = listingRepository;
@@ -55,6 +58,7 @@ public class ImageService {
         this.cache = cache;
         this.executor = executor;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -80,7 +84,8 @@ public class ImageService {
         }
 
         String key = "listings/" + listingId + "/" + UUID.randomUUID() + "." + extension;
-        int position = (int) existing;
+        // After the last position, not at "count": a rejected photo leaves a gap.
+        int position = imageRepository.maxPosition(listingId) + 1;
         // UNIQUE (listing_id, position) stops two parallel requests from both taking the last slot.
         imageRepository.saveAndFlush(new ListingImage(listingId, key, position));
         cache.evictAfterCommit(listingId);
@@ -101,22 +106,50 @@ public class ImageService {
      */
     public List<String> viewUrls(Long listingId) {
         List<CompletableFuture<String>> futures = imageRepository.findByListingIdOrderByPosition(listingId).stream()
+                .filter(image -> image.getStatus() != ListingImage.Status.REJECTED)
                 .map(image -> CompletableFuture.supplyAsync(() -> signGet(image.getS3Key()), executor))
                 .toList();
         CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
         return futures.stream().map(CompletableFuture::join).toList();
     }
 
-    /** listingId -> signed URL of its cover photo, for search result cards (one SQL query per page). */
+    /**
+     * listingId -> signed URL of its cover photo, for search result cards (one SQL query per page).
+     * The cover is the first photo; its small thumbnail is used once the image worker has made it.
+     */
     public Map<Long, String> coverUrls(Collection<Long> listingIds) {
         if (listingIds.isEmpty()) {
             return Map.of();
         }
-        return imageRepository.findByListingIdInAndPosition(listingIds, 0).stream()
-                .collect(Collectors.toMap(ListingImage::getListingId, image -> signGet(image.getS3Key())));
+        return imageRepository.findByListingIdIn(listingIds).stream()
+                .filter(image -> image.getStatus() != ListingImage.Status.REJECTED)
+                .collect(Collectors.toMap(ListingImage::getListingId, image -> image,
+                        (a, b) -> a.getPosition() <= b.getPosition() ? a : b))
+                .entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> signGet(
+                        e.getValue().getThumbKey() != null ? e.getValue().getThumbKey() : e.getValue().getS3Key())));
     }
 
-    private String signGet(String key) {
+    /**
+     * The client calls this after its PUT to S3 succeeded. We queue the photo for the image worker
+     * (thumbnail, content check, perceptual hash) through the outbox; the request returns at once.
+     */
+    @Transactional
+    public void confirmUpload(Long userId, Long listingId, int position) {
+        Listing listing = listingRepository.findById(listingId)
+                .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Listing " + listingId + " not found"));
+        if (!listing.isOwnedBy(userId)) {
+            throw ApiException.forbidden("NOT_LISTING_OWNER", "Only the owner can add images");
+        }
+        ListingImage image = imageRepository.findByListingIdAndPosition(listingId, position)
+                .orElseThrow(() -> ApiException.notFound("IMAGE_NOT_FOUND", "No image at position " + position));
+        if (image.getStatus() == ListingImage.Status.PENDING) {
+            events.publishEvent(new ImageUploadedEvent(UUID.randomUUID().toString(), listingId, image.getId(),
+                    image.getS3Key(), clock.instant()));
+        }
+    }
+
+    String signGet(String key) {
         return presigner.presignGetObject(p -> p
                         .signatureDuration(props.viewUrlTtl())
                         .getObjectRequest(o -> o.bucket(aws.s3Bucket()).key(key)))

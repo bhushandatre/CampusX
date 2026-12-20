@@ -27,6 +27,8 @@ public record ListingResponse(
         Instant updatedAt,
         boolean hidden,
         Instant matchEmailAt,
+        Double ownerRating,
+        int ownerRatingCount,
         List<String> imageUrls) {
 
     /**
@@ -35,6 +37,6 @@ public record ListingResponse(
      */
     public static ListingResponse copyWithImageUrls(ListingResponse r, List<String> urls) {
         return new ListingResponse(r.id, r.type, r.kind, r.title, r.description, r.categoryId, r.categoryName, r.price,
-                r.status, r.locationText, r.verificationQuestion, r.ownerId, r.ownerName, r.version, r.createdAt, r.updatedAt, r.hidden, r.matchEmailAt, urls);
+                r.status, r.locationText, r.verificationQuestion, r.ownerId, r.ownerName, r.version, r.createdAt, r.updatedAt, r.hidden, r.matchEmailAt, r.ownerRating, r.ownerRatingCount, urls);
     }
 }

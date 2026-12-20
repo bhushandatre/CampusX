@@ -44,6 +44,16 @@ public class ListingMatch {
         this.createdAt = Instant.now();
     }
 
+    /** A later signal (a photo) raised the score of an already stored pair. */
+    public boolean raiseTo(int newScore, String newReasons) {
+        if (newScore <= score) {
+            return false;
+        }
+        this.score = newScore;
+        this.reasons = newReasons.length() > 255 ? newReasons.substring(0, 255) : newReasons;
+        return true;
+    }
+
     public Long getLostListingId() {
         return lostListingId;
     }

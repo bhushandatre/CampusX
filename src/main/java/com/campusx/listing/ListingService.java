@@ -5,12 +5,15 @@ import com.campusx.common.PageResponse;
 import com.campusx.common.RateLimitProperties;
 import com.campusx.common.RateLimiter;
 import com.campusx.events.ListingCreatedEvent;
+import com.campusx.events.PriceDroppedEvent;
 import com.campusx.listing.dto.CategoryResponse;
 import com.campusx.listing.dto.CreateListingRequest;
 import com.campusx.listing.dto.ListingResponse;
 import com.campusx.listing.dto.ListingSearchCriteria;
 import com.campusx.listing.dto.UpdateListingRequest;
 import com.campusx.media.ImageService;
+import com.campusx.search.SearchQuery;
+import com.campusx.search.SearchVocabulary;
 import com.campusx.user.UserRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -41,8 +44,9 @@ public class ListingService {
     private final RateLimitProperties rateLimits;
     private final ApplicationEventPublisher events;
     private final ImageService imageService;
+    private final SearchVocabulary vocabulary;
 
-    public ListingService(ListingRepository listingRepository, CategoryRepository categoryRepository,
+    public ListingService(SearchVocabulary vocabulary, ListingRepository listingRepository, CategoryRepository categoryRepository,
                           UserRepository userRepository, ListingMapper mapper, ListingCache cache,
                           RateLimiter rateLimiter, RateLimitProperties rateLimits, ApplicationEventPublisher events,
                           ImageService imageService) {
@@ -55,6 +59,7 @@ public class ListingService {
         this.rateLimits = rateLimits;
         this.events = events;
         this.imageService = imageService;
+        this.vocabulary = vocabulary;
     }
 
     @Transactional
@@ -79,6 +84,7 @@ public class ListingService {
                 req.description().trim(), category, price, req.locationText());
         listing.setVerificationQuestion(req.verificationQuestion());
         Listing saved = listingRepository.save(listing);
+        vocabulary.learn(saved.getTitle(), saved.getDescription());
         cache.evictAfterCommit(saved.getId());   // new item must appear in the recent feed
         // Delivered to Kafka by EventPublisher only after this transaction commits.
         events.publishEvent(new ListingCreatedEvent(UUID.randomUUID().toString(), saved.getId(), ownerId,
@@ -112,10 +118,12 @@ public class ListingService {
             }
         }
         var pageable = PageRequest.of(page, size, NEWEST_FIRST);
-        var found = listingRepository.findAll(ListingSpecifications.from(criteria), pageable).map(mapper::toResponse);
+        SearchQuery query = vocabulary.parse(criteria.q());
+        var found = listingRepository.findAll(ListingSpecifications.from(criteria, query), pageable).map(mapper::toResponse);
         Map<Long, String> covers = imageService.coverUrls(found.getContent().stream().map(ListingResponse::id).toList());
         var result = PageResponse.from(found.map(r -> covers.containsKey(r.id())
-                ? ListingResponse.copyWithImageUrls(r, List.of(covers.get(r.id()))) : r));
+                ? ListingResponse.copyWithImageUrls(r, List.of(covers.get(r.id()))) : r))
+                .withCorrectedQuery(query.corrected());
         if (isHomeFeed) {
             cache.putRecent(criteria.type(), result);
         }
@@ -133,9 +141,18 @@ public class ListingService {
             throw ApiException.badRequest("PRICE_NOT_ALLOWED", "LOST_FOUND listings cannot have a price");
         }
         Category category = req.categoryId() == null ? null : findCategory(req.categoryId());
+        BigDecimal oldPrice = listing.getPrice();
         listing.updateDetails(trim(req.title()), trim(req.description()), category, req.price(), req.locationText());
+        if (req.title() != null || req.description() != null) {
+            vocabulary.learn(req.title(), req.description());
+        }
         if (req.verificationQuestion() != null) {
             listing.setVerificationQuestion(req.verificationQuestion());
+        }
+        if (oldPrice != null && req.price() != null && req.price().compareTo(oldPrice) < 0) {
+            // Watchers are alerted by a consumer (listing.price-dropped), through the outbox like every event.
+            events.publishEvent(new PriceDroppedEvent(UUID.randomUUID().toString(), id, listing.getTitle(), oldPrice,
+                    req.price(), Instant.now()));
         }
         cache.evictAfterCommit(id);
         // saveAndFlush runs the UPDATE now, so the version check happens inside this method

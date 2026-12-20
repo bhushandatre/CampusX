@@ -44,6 +44,13 @@ class ModerationApiTest extends IntegrationTest {
         moderate(admin, id, "DISMISS");
         mockMvc.perform(get("/api/v1/listings/" + id).header("Authorization", r1))
                 .andExpect(jsonPath("$.hidden").value(false));
+
+        // Every decision lands in the audit log, readable by admins only
+        mockMvc.perform(get("/api/v1/admin/audit").header("Authorization", r1)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/audit").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.targetId == " + id + " && @.action == 'DISMISS_REPORTS')].details")
+                        .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("3 open report(s)"))))
+                .andExpect(jsonPath("$[?(@.targetId == " + id + ")].adminName").value(org.hamcrest.Matchers.hasItem("Mod")));
     }
 
     @Test
@@ -55,7 +62,15 @@ class ModerationApiTest extends IntegrationTest {
         long id = createSale(owner, "Exam answers for sale");
         report(tokenOfNewUser(), id).andExpect(status().isCreated());
 
-        moderate(adminToken(), id, "BAN_OWNER");
+        String admin = adminToken();
+        moderate(admin, id, "BAN_OWNER");
+        long ownerId = read(mockMvc.perform(get("/api/v1/listings/" + id).header("Authorization", admin)).andReturn())
+                .get("ownerId").asLong();
+        mockMvc.perform(get("/api/v1/admin/audit").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.targetType == 'USER' && @.targetId == " + ownerId + ")].action")
+                        .value(org.hamcrest.Matchers.hasItem("BAN_USER")))
+                .andExpect(jsonPath("$[?(@.targetType == 'LISTING' && @.targetId == " + id + ")].action")
+                        .value(org.hamcrest.Matchers.hasItem("REMOVE_LISTING")));
 
         mockMvc.perform(get("/api/v1/listings/" + id).header("Authorization", owner))
                 .andExpect(jsonPath("$.status").value("CLOSED"));

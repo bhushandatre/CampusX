@@ -2,9 +2,9 @@ package com.campusx.notification;
 
 import com.campusx.common.ApiException;
 import com.campusx.common.CursorPage;
+import com.campusx.push.PushService;
 import com.campusx.events.ClaimUpdatedEvent;
 import com.campusx.events.ListingClaimedEvent;
-import com.campusx.events.ListingCreatedEvent;
 import com.campusx.events.MessageSentEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,9 +18,11 @@ public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository repository;
+    private final PushService push;
 
-    public NotificationService(NotificationRepository repository) {
+    public NotificationService(NotificationRepository repository, PushService push) {
         this.repository = repository;
+        this.push = push;
     }
 
     public void onListingClaimed(ListingClaimedEvent e) {
@@ -54,9 +56,19 @@ public class NotificationService {
     }
 
     /** listingId is the recipient's own listing, so tapping the alert opens it and its matches. */
-    public void onPossibleMatch(Long userId, Long listingId, ListingCreatedEvent e, String text) {
+    public void onPossibleMatch(Long userId, Long listingId, String eventId, Instant occurredAt, String text) {
         // eventId + listingId keeps the key unique per recipient and stable across replays
-        store(userId, e.occurredAt(), e.eventId() + "-" + listingId, NotificationType.POSSIBLE_MATCH, listingId, text);
+        store(userId, occurredAt, eventId + "-" + listingId, NotificationType.POSSIBLE_MATCH, listingId, text);
+    }
+
+    public void onImageRejected(Long ownerId, Long listingId, String eventId, Instant at, String reason) {
+        store(ownerId, at, eventId, NotificationType.IMAGE_REJECTED, listingId,
+                "A photo was removed from your post: " + reason);
+    }
+
+    /** Generic entry point for features that build their own text; key must be stable for replays. */
+    public void notify(Long userId, NotificationType type, Long listingId, String key, Instant at, String text) {
+        store(userId, at, key, type, listingId, text);
     }
 
     public CursorPage<NotificationResponse> list(Long userId, String cursor, int limit) {
@@ -79,6 +91,8 @@ public class NotificationService {
         boolean stored = repository.putIfAbsent(userId, sortKey(occurredAt, eventId), type, listingId, text);
         if (!stored) {
             log.info("Duplicate event {} ignored (already notified)", eventId);
+            return;   // a replayed event must not buzz the phone twice either
         }
+        push.sendToUser(userId, "CampusX", text, listingId == null ? "/alerts" : "/listings/" + listingId);
     }
 }

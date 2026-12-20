@@ -49,6 +49,13 @@ public class User {
     @Column(name = "email_alerts", nullable = false)
     private boolean emailAlerts = true;
 
+    /** Running totals of the stars this user received (V8); average = sum / count. */
+    @Column(name = "rating_sum", nullable = false)
+    private int ratingSum;
+
+    @Column(name = "rating_count", nullable = false)
+    private int ratingCount;
+
     protected User() {
     }
 
@@ -118,5 +125,14 @@ public class User {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getRatingCount() {
+        return ratingCount;
+    }
+
+    /** Average stars rounded to one decimal, or null before the first rating. */
+    public Double getRatingAverage() {
+        return ratingCount == 0 ? null : Math.round(10.0 * ratingSum / ratingCount) / 10.0;
     }
 }

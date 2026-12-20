@@ -40,6 +40,10 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     admin:
       fail-fast: false
+    template:
+      observation-enabled: true  # trace spans + traceparent header on every Kafka record
+    listener:
+      observation-enabled: true  # consumers continue the producer's trace
   mail:
     # Local: Mailpit catches every email (web inbox on http://localhost:8025). Production: Amazon SES SMTP.
     host: ${MAIL_HOST:localhost}
@@ -60,6 +64,20 @@ server:
   forward-headers-strategy: framework   # trust X-Forwarded-For from Nginx for client IPs
 
 management:
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}   # keep every trace locally; production samples 10%
+    export:
+      enabled: ${TRACING_EXPORT_ENABLED:false}   # docker compose turns it on and runs Jaeger
+  otlp:
+    metrics:
+      export:
+        enabled: false           # metrics go to Prometheus (/actuator/prometheus); OTLP is used for traces only
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
   endpoints:
     web:
       exposure:
@@ -98,6 +116,8 @@ campusx:
   rate-limit:
     requests-per-minute-per-ip: 100
     listings-per-hour-per-user: 10
+    user-burst: ${RATE_LIMIT_USER_BURST:60}            # token bucket per signed-in user
+    user-refill-per-second: ${RATE_LIMIT_USER_RPS:2}   # 120 requests/minute sustained
   cache:
     listing-ttl: 10m
     recent-feed-ttl: 60s
@@ -129,6 +149,12 @@ campusx:
     max-bytes: 2097152           # 2 MB
     upload-url-ttl: 10m
     view-url-ttl: 60m
+    moderation: ${IMAGE_MODERATION:basic}   # basic = sanity checks only; rekognition = Amazon Rekognition content check
+  push:
+    # Web Push (VAPID). Leave empty to let the app generate a pair once and keep it in the database.
+    vapid-public-key: ${VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@campus.edu}
 
 logging:
   level:

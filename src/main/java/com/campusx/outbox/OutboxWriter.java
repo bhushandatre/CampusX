@@ -14,14 +14,16 @@ public class OutboxWriter {
 
     private final JdbcTemplate jdbc;
     private final JsonMapper jsonMapper;
+    private final TraceCarrier traces;
 
-    public OutboxWriter(JdbcTemplate jdbc, JsonMapper jsonMapper) {
+    public OutboxWriter(JdbcTemplate jdbc, JsonMapper jsonMapper, TraceCarrier traces) {
         this.jdbc = jdbc;
         this.jsonMapper = jsonMapper;
+        this.traces = traces;
     }
 
     public void write(String topic, String key, Object event) {
-        jdbc.update("INSERT INTO outbox_events (topic, msg_key, payload) VALUES (?, ?, ?)",
-                topic, key, jsonMapper.writeValueAsString(event));
+        jdbc.update("INSERT INTO outbox_events (topic, msg_key, payload, trace_parent) VALUES (?, ?, ?, ?)",
+                topic, key, jsonMapper.writeValueAsString(event), traces.currentTraceParent());
     }
 }

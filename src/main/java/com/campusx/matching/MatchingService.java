@@ -10,6 +10,9 @@ import com.campusx.listing.ListingType;
 import com.campusx.listing.LostFoundKind;
 import com.campusx.listing.dto.ListingResponse;
 import com.campusx.media.ImageService;
+import com.campusx.media.ListingImage;
+import com.campusx.media.ListingImageRepository;
+import com.campusx.media.PerceptualHash;
 import com.campusx.notification.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +62,7 @@ public class MatchingService {
     private final NotificationService notificationService;
     private final ListingMapper mapper;
     private final ImageService imageService;
+    private final ListingImageRepository imageRepository;
 
     static final int EMAIL_THRESHOLD = 95;
 
@@ -71,7 +75,8 @@ public class MatchingService {
     public MatchingService(TransactionTemplate tx, Emails emails, ApplicationEventPublisher events, ListingCache cache, Clock clock,
                            ListingRepository listingRepository, ListingMatchRepository matchRepository,
                            MatchScorer scorer, NotificationService notificationService, ListingMapper mapper,
-                           ImageService imageService) {
+                           ImageService imageService, ListingImageRepository imageRepository) {
+        this.imageRepository = imageRepository;
         this.tx = tx;
         this.emails = emails;
         this.events = events;
@@ -90,18 +95,33 @@ public class MatchingService {
         if (event.kind() == null) {
             return;   // SALE listings are not matched
         }
-        Listing listing = listingRepository.findWithDetailsById(event.listingId()).orElse(null);
-        if (listing == null || listing.getStatus() != ListingStatus.OPEN) {
+        match(event.listingId(), event.eventId(), event.occurredAt());
+    }
+
+    /**
+     * A photo of this listing was hashed by the image worker: match again, now with photo similarity.
+     * New pairs are stored and alerted as usual; a stored pair whose score went up is updated quietly.
+     */
+    @Transactional
+    public void onPhotoReady(Long listingId, String eventId, Instant occurredAt) {
+        match(listingId, eventId, occurredAt);
+    }
+
+    private void match(Long listingId, String eventId, Instant occurredAt) {
+        Listing listing = listingRepository.findWithDetailsById(listingId).orElse(null);
+        if (listing == null || listing.getKind() == null || listing.getStatus() != ListingStatus.OPEN || listing.isHidden()) {
             return;
         }
         var candidates = listingRepository.findByTypeAndKindAndStatusAndCreatedAtAfterAndOwnerIdNot(
                 ListingType.LOST_FOUND, listing.getKind().opposite(), ListingStatus.OPEN,
                 listing.getCreatedAt().minus(MatchScorer.WINDOW), listing.getOwner().getId(),
                 PageRequest.of(0, MAX_CANDIDATES, Sort.by(Sort.Order.desc("createdAt"))));
+        Map<Long, Integer> photoDistance = photoDistances(listing.getId(),
+                candidates.stream().map(Listing::getId).toList());
 
         List<Scored> best = candidates.stream()
                 .filter(c -> !c.isHidden())
-                .map(c -> new Scored(c, scorer.score(listing, c)))
+                .map(c -> new Scored(c, scorer.score(listing, c, photoDistance.get(c.getId()))))
                 .filter(s -> s.result.isMatch())
                 .sorted(Comparator.comparingInt((Scored s) -> s.result.score()).reversed())
                 .limit(MAX_ALERTS)
@@ -111,10 +131,34 @@ public class MatchingService {
             Listing lost = listing.getKind() == LostFoundKind.LOST ? listing : s.candidate;
             Listing found = lost == listing ? s.candidate : listing;
             if (save(lost, found, s.result)) {
-                alert(event, listing, s.candidate, s.result.score());
+                alert(eventId, occurredAt, listing, s.candidate, s.result.score());
             }
         }
         log.info("Listing {} ({}): {} candidates, {} matches", listing.getId(), listing.getKind(), candidates.size(), best.size());
+    }
+
+    /** candidateId -> smallest Hamming distance between any photo of the listing and any photo of the candidate. */
+    private Map<Long, Integer> photoDistances(Long listingId, List<Long> candidateIds) {
+        if (candidateIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = new java.util.ArrayList<>(candidateIds);
+        ids.add(listingId);
+        var hashed = imageRepository.findHashed(ids);
+        List<Long> mine = hashed.stream().filter(i -> i.getListingId().equals(listingId)).map(ListingImage::getDhash).toList();
+        if (mine.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Integer> best = new java.util.HashMap<>();
+        for (ListingImage other : hashed) {
+            if (other.getListingId().equals(listingId)) {
+                continue;
+            }
+            for (long h : mine) {
+                best.merge(other.getListingId(), PerceptualHash.distance(h, other.getDhash()), Math::min);
+            }
+        }
+        return best;
     }
 
     private void emailIfWanted(Listing mine, Listing other, int score) {
@@ -204,7 +248,9 @@ public class MatchingService {
     }
 
     private boolean save(Listing lost, Listing found, MatchScorer.Result result) {
-        if (matchRepository.existsByLostListingIdAndFoundListingId(lost.getId(), found.getId())) {
+        var existing = matchRepository.findByLostListingIdAndFoundListingId(lost.getId(), found.getId());
+        if (existing.isPresent()) {
+            existing.get().raiseTo(result.score(), String.join("|", result.reasons()));
             return false;
         }
         try {
@@ -216,7 +262,7 @@ public class MatchingService {
         }
     }
 
-    private void alert(ListingCreatedEvent event, Listing newListing, Listing existing, int score) {
+    private void alert(String eventId, Instant occurredAt, Listing newListing, Listing existing, int score) {
         if (score >= EMAIL_THRESHOLD) {
             // Email only near-certain matches, so inboxes are not flooded; everything else is an in-app alert.
             emailIfWanted(existing, newListing, score);
@@ -224,11 +270,11 @@ public class MatchingService {
         }
         boolean newIsLost = newListing.getKind() == LostFoundKind.LOST;
         // Owner of the older post: someone just posted the other half.
-        notificationService.onPossibleMatch(existing.getOwner().getId(), existing.getId(), event,
+        notificationService.onPossibleMatch(existing.getOwner().getId(), existing.getId(), eventId, occurredAt,
                 (newIsLost ? "Someone lost an item like the one you found: " : "Someone may have found your item: ")
                         + newListing.getTitle() + " (" + score + "% match)");
         // Owner of the new post: here is an existing post that looks like yours.
-        notificationService.onPossibleMatch(newListing.getOwner().getId(), newListing.getId(), event,
+        notificationService.onPossibleMatch(newListing.getOwner().getId(), newListing.getId(), eventId, occurredAt,
                 (newIsLost ? "This found item may be yours: " : "This may be the owner's post: ")
                         + existing.getTitle() + " (" + score + "% match)");
     }

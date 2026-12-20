@@ -18,7 +18,7 @@ public final class ModerationDtos {
 
     public enum Action { DISMISS, REMOVE, BAN_OWNER }
 
-    public record ModerateRequest(@NotNull Action action) {
+    public record ModerateRequest(@NotNull Action action, @Size(max = 300) String note) {
     }
 
     public record ReportItem(Long reportId, String reporterName, ReportReason reason, String details,

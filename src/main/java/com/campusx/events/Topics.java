@@ -8,6 +8,8 @@ public final class Topics {
     public static final String CLAIM_UPDATED = "claim.updated";       // key: listingId
     public static final String EMAIL_REQUESTED = "email.requested";   // key: recipient address
     public static final String MESSAGE_SENT = "message.sent";         // key: conversationId
+    public static final String IMAGE_UPLOADED = "image.uploaded";     // key: listingId, consumed by the image worker
+    public static final String PRICE_DROPPED = "listing.price-dropped"; // key: listingId, fans out to watchers
     public static final String DLT_SUFFIX = ".DLT";
 
     private Topics() {

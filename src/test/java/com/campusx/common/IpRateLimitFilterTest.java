@@ -17,7 +17,7 @@ class IpRateLimitFilterTest {
 
     private final RateLimiter limiter = mock(RateLimiter.class);
     private final IpRateLimitFilter filter =
-            new IpRateLimitFilter(limiter, new RateLimitProperties(100, 10), JsonMapper.builder().findAndAddModules().build());
+            new IpRateLimitFilter(limiter, new RateLimitProperties(100, 10, 120, 2), JsonMapper.builder().findAndAddModules().build());
 
     private MockHttpServletRequest request() {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/listings");
