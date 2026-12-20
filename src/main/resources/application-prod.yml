@@ -5,3 +5,7 @@ logging:
       console: ecs               # one JSON object per log line, easy for CloudWatch to parse
   level:
     root: INFO
+
+campusx:
+  aws:
+    create-tables: false         # tables and bucket are created once by deploy/aws/setup-aws.sh
