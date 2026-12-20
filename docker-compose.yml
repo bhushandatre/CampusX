@@ -1,5 +1,35 @@
-# One-command local stack: docker compose up -d
+# One-command local stack:  docker compose up -d --build
+# Infrastructure only (run the app from your IDE / mvn spring-boot:run):
+#   docker compose up -d mysql redis kafka dynamodb localstack
 services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:mysql://mysql:3306/campusx
+      DB_USERNAME: ${DB_USERNAME:-campusx}
+      DB_PASSWORD: ${DB_PASSWORD:-campusx}
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DYNAMODB_ENDPOINT: http://dynamodb:8000
+      S3_ENDPOINT: http://localstack:4566
+      S3_PUBLIC_ENDPOINT: http://localhost:4566   # pre-signed URLs must be reachable from your browser
+      CAMPUS_EMAIL_DOMAIN: ${CAMPUS_EMAIL_DOMAIN:-campus.edu}
+      JAVA_OPTS: "-Xmx384m -XX:+ExitOnOutOfMemoryError"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      dynamodb:
+        condition: service_started
+      localstack:
+        condition: service_healthy
+
   mysql:
     image: mysql:8.4
     environment:
