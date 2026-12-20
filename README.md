@@ -12,6 +12,17 @@ Works on phones (bottom tab bar, installable to the home screen) and desktop (si
 **Backend stack:** Java 21 · Spring Boot 4.2 · Spring Security + JWT · MySQL 8 + Flyway · Redis 7 · Kafka 4 (KRaft) ·
 DynamoDB · S3 (pre-signed URLs) · MapStruct · JUnit 5, Mockito, Testcontainers · Docker Compose · GitHub Actions · AWS EC2
 
+## Before go-live checklist
+
+Things to set once the app build is finished (all go in `.env`, never in Git):
+
+- [ ] **`SERPAPI_KEY`**: turns on live online prices in "Compare online". Sign up at [serpapi.com](https://serpapi.com),
+  copy the key from the dashboard, add `SERPAPI_KEY=yourkey` to `.env` and run `docker compose up -d`.
+  Free plan: 250 searches/month; paid from $25/month for 1,000 ([pricing](https://serpapi.com/pricing)).
+  Without it the app shows store search links only (Amazon, Flipkart, Croma, Google Shopping, OLX).
+- [ ] **Amazon SES** (`MAIL_*`): real emails in production, see [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md) step 4a.
+- [ ] **`ADMIN_EMAILS`**: your own admin account (default `admin@campus.edu`).
+
 ## Architecture
 
 ```mermaid
