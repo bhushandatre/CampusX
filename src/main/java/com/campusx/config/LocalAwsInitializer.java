@@ -13,23 +13,28 @@ import software.amazon.awssdk.services.dynamodb.model.KeySchemaElement;
 import software.amazon.awssdk.services.dynamodb.model.KeyType;
 import software.amazon.awssdk.services.dynamodb.model.ResourceInUseException;
 import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
+import software.amazon.awssdk.services.s3.model.CORSRule;
 
 /**
- * Creates the DynamoDB tables at startup in dev and tests (campusx.aws.create-tables=true).
- * In production the tables are created once by deploy/aws/create-dynamodb-tables.sh, and the app's
- * IAM role is not allowed to create tables.
+ * Creates the DynamoDB tables and the S3 bucket at startup in dev and tests (campusx.aws.create-tables=true),
+ * against DynamoDB Local and LocalStack. In production they are created once by deploy/aws/setup-aws.sh,
+ * and the app's IAM role is not allowed to create them.
  */
 @Component
 @ConditionalOnProperty(name = "campusx.aws.create-tables", havingValue = "true")
-public class DynamoTableInitializer implements ApplicationRunner {
+public class LocalAwsInitializer implements ApplicationRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(DynamoTableInitializer.class);
+    private static final Logger log = LoggerFactory.getLogger(LocalAwsInitializer.class);
 
     private final DynamoDbClient dynamo;
+    private final S3Client s3;
     private final AwsProperties props;
 
-    public DynamoTableInitializer(DynamoDbClient dynamo, AwsProperties props) {
+    public LocalAwsInitializer(DynamoDbClient dynamo, S3Client s3, AwsProperties props) {
         this.dynamo = dynamo;
+        this.s3 = s3;
         this.props = props;
     }
 
@@ -38,6 +43,22 @@ public class DynamoTableInitializer implements ApplicationRunner {
         createIfMissing(props.messagesTable(), "conversationId", "sentAt");
         createIfMissing(props.conversationsTable(), "userId", "conversationId");
         createIfMissing(props.notificationsTable(), "userId", "createdAt");
+        createBucketIfMissing();
+    }
+
+    private void createBucketIfMissing() {
+        try {
+            s3.createBucket(b -> b.bucket(props.s3Bucket()));
+            log.info("Created S3 bucket {}", props.s3Bucket());
+        } catch (BucketAlreadyOwnedByYouException alreadyExists) {
+            log.debug("S3 bucket {} already exists", props.s3Bucket());
+        } catch (RuntimeException ex) {
+            log.warn("Could not create S3 bucket {} (is LocalStack running?): {}", props.s3Bucket(), ex.getMessage());
+            return;
+        }
+        // Browsers PUT straight to S3 with the pre-signed URL, so the bucket must allow cross-origin PUT.
+        s3.putBucketCors(b -> b.bucket(props.s3Bucket()).corsConfiguration(c -> c.corsRules(CORSRule.builder()
+                .allowedMethods("PUT", "GET").allowedOrigins("*").allowedHeaders("*").maxAgeSeconds(3000).build())));
     }
 
     private void createIfMissing(String table, String partitionKey, String sortKey) {

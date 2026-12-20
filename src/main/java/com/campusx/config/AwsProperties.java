@@ -7,6 +7,7 @@ public record AwsProperties(
         String region,
         String dynamodbEndpoint,
         String s3Endpoint,
+        String s3PublicEndpoint,
         String accessKey,
         String secretKey,
         boolean createTables,

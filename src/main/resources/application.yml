@@ -83,6 +83,7 @@ campusx:
     # Local only: endpoint of DynamoDB Local / LocalStack. Empty in production (real AWS endpoints).
     dynamodb-endpoint: ${DYNAMODB_ENDPOINT:}
     s3-endpoint: ${S3_ENDPOINT:}
+    s3-public-endpoint: ${S3_PUBLIC_ENDPOINT:}
     # Local only: dummy keys for the emulators. Empty in production: the EC2 IAM role is used instead.
     access-key: ${AWS_ACCESS_KEY_ID_LOCAL:}
     secret-key: ${AWS_SECRET_ACCESS_KEY_LOCAL:}
@@ -91,6 +92,11 @@ campusx:
     conversations-table: campusx_conversations
     notifications-table: campusx_notifications
     s3-bucket: ${S3_BUCKET:campusx-images}
+  images:
+    max-per-listing: 3
+    max-bytes: 2097152           # 2 MB
+    upload-url-ttl: 10m
+    view-url-ttl: 60m
 
 logging:
   level:

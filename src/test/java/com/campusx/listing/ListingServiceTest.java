@@ -40,7 +40,8 @@ class ListingServiceTest {
         RateLimiter limiter = mock(RateLimiter.class);
         when(limiter.tryAcquire(any(), anyInt(), any())).thenReturn(true);
         service = new ListingService(listings, categories, users, new ListingMapperImpl(), mock(ListingCache.class),
-                limiter, new RateLimitProperties(100, 10), mock(org.springframework.context.ApplicationEventPublisher.class));
+                limiter, new RateLimitProperties(100, 10), mock(org.springframework.context.ApplicationEventPublisher.class),
+                mock(com.campusx.media.ImageService.class));
     }
 
     private static User user(long id) {

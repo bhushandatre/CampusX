@@ -10,6 +10,7 @@ import com.campusx.listing.dto.CreateListingRequest;
 import com.campusx.listing.dto.ListingResponse;
 import com.campusx.listing.dto.ListingSearchCriteria;
 import com.campusx.listing.dto.UpdateListingRequest;
+import com.campusx.media.ImageService;
 import com.campusx.user.UserRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -38,10 +39,12 @@ public class ListingService {
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
     private final ApplicationEventPublisher events;
+    private final ImageService imageService;
 
     public ListingService(ListingRepository listingRepository, CategoryRepository categoryRepository,
                           UserRepository userRepository, ListingMapper mapper, ListingCache cache,
-                          RateLimiter rateLimiter, RateLimitProperties rateLimits, ApplicationEventPublisher events) {
+                          RateLimiter rateLimiter, RateLimitProperties rateLimits, ApplicationEventPublisher events,
+                          ImageService imageService) {
         this.listingRepository = listingRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
@@ -50,6 +53,7 @@ public class ListingService {
         this.rateLimiter = rateLimiter;
         this.rateLimits = rateLimits;
         this.events = events;
+        this.imageService = imageService;
     }
 
     @Transactional
@@ -81,7 +85,9 @@ public class ListingService {
     @Transactional(readOnly = true)
     public ListingResponse get(Long id) {
         return cache.getListing(id).orElseGet(() -> {
-            ListingResponse fresh = mapper.toResponse(findWithDetails(id));
+            // Signed image URLs live 60 min, longer than the 10 min cache TTL, so cached URLs stay valid.
+            ListingResponse fresh = ListingResponse.copyWithImageUrls(mapper.toResponse(findWithDetails(id)),
+                    imageService.viewUrls(id));
             cache.putListing(fresh);
             return fresh;
         });

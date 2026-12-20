@@ -55,14 +55,19 @@ public class AwsConfig {
         return builder.build();
     }
 
-    /** Signs URLs locally with the credentials; it makes no network call. */
+    /**
+     * Signs URLs locally with the credentials; it makes no network call. The URL must use the host the
+     * CLIENT can reach: inside Docker the app talks to http://localstack:4566, but a browser needs
+     * http://localhost:4566, hence the separate public endpoint.
+     */
     @Bean(destroyMethod = "close")
     public S3Presigner s3Presigner(AwsProperties props, AwsCredentialsProvider credentials) {
         var builder = S3Presigner.builder()
                 .region(Region.of(props.region()))
                 .credentialsProvider(credentials);
-        if (hasText(props.s3Endpoint())) {
-            builder.endpointOverride(URI.create(props.s3Endpoint()))
+        String endpoint = hasText(props.s3PublicEndpoint()) ? props.s3PublicEndpoint() : props.s3Endpoint();
+        if (hasText(endpoint)) {
+            builder.endpointOverride(URI.create(endpoint))
                     .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
         }
         return builder.build();

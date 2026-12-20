@@ -5,6 +5,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.mysql.MySQLContainer;
 
@@ -43,10 +44,22 @@ public class TestcontainersConfig {
                 .withExposedPorts(8000);
     }
 
-    /** DynamoDB has no @ServiceConnection support, so we point our own property at the container. */
+    /** LocalStack community edition emulating S3 (pinned: newer images need a LocalStack licence). */
     @Bean
-    DynamicPropertyRegistrar dynamoDbProperties(GenericContainer<?> dynamoDbContainer) {
+    GenericContainer<?> localStackContainer() {
+        return new GenericContainer<>("localstack/localstack:4.9")
+                .withEnv("SERVICES", "s3")
+                .withExposedPorts(4566)
+                .waitingFor(Wait.forHttp("/_localstack/health").forPort(4566));
+    }
+
+    /** DynamoDB and S3 have no @ServiceConnection support, so we point our own properties at the containers. */
+    @Bean
+    DynamicPropertyRegistrar awsProperties(GenericContainer<?> dynamoDbContainer, GenericContainer<?> localStackContainer) {
         return registry -> {
+            String s3 = "http://" + localStackContainer.getHost() + ":" + localStackContainer.getMappedPort(4566);
+            registry.add("campusx.aws.s3-endpoint", () -> s3);
+            registry.add("campusx.aws.s3-public-endpoint", () -> s3);
             registry.add("campusx.aws.dynamodb-endpoint",
                     () -> "http://" + dynamoDbContainer.getHost() + ":" + dynamoDbContainer.getMappedPort(8000));
             registry.add("campusx.aws.create-tables", () -> "true");

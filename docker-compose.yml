@@ -73,6 +73,21 @@ services:
     volumes:
       - dynamodb-data:/home/dynamodblocal/data
 
+  # S3 emulator. The app creates the bucket and its CORS rule at startup (LocalAwsInitializer).
+  # MinIO no longer publishes images on Docker Hub; LocalStack community 4.9 is pinned because
+  # newer LocalStack images require a licence.
+  localstack:
+    image: localstack/localstack:4.9
+    environment:
+      SERVICES: s3
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:4566/_localstack/health | grep -qE 's3.: .(available|running)'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   mysql-data:
   dynamodb-data:
