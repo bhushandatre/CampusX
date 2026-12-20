@@ -1,6 +1,8 @@
 package com.campusx.listing;
 
 import com.campusx.common.ApiException;
+import com.campusx.common.RateLimitProperties;
+import com.campusx.common.RateLimiter;
 import com.campusx.listing.dto.CreateListingRequest;
 import com.campusx.listing.dto.UpdateListingRequest;
 import com.campusx.user.Role;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,7 +37,10 @@ class ListingServiceTest {
         listings = mock(ListingRepository.class);
         categories = mock(CategoryRepository.class);
         users = mock(UserRepository.class);
-        service = new ListingService(listings, categories, users, new ListingMapperImpl());
+        RateLimiter limiter = mock(RateLimiter.class);
+        when(limiter.tryAcquire(any(), anyInt(), any())).thenReturn(true);
+        service = new ListingService(listings, categories, users, new ListingMapperImpl(), mock(ListingCache.class),
+                limiter, new RateLimitProperties(100, 10));
     }
 
     private static User user(long id) {

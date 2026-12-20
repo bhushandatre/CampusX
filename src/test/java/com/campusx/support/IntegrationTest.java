@@ -21,7 +21,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * All subclasses share one Spring context (same annotations), so containers start once.
  * Helpers register users with unique emails, so tests never depend on each other's data.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// All test traffic comes from 127.0.0.1, so the per-IP limit is raised here; RateLimiterTest covers the logic.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "campusx.rate-limit.requests-per-minute-per-ip=1000000")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 public abstract class IntegrationTest {

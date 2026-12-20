@@ -78,6 +78,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- ===== Redis: cache + rate-limit counters ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
         <!-- ===== Entity <-> DTO mapping (code generated at compile time) ===== -->
         <dependency>
             <groupId>org.mapstruct</groupId>

@@ -2,6 +2,8 @@ package com.campusx.listing;
 
 import com.campusx.common.ApiException;
 import com.campusx.common.PageResponse;
+import com.campusx.common.RateLimitProperties;
+import com.campusx.common.RateLimiter;
 import com.campusx.listing.dto.CategoryResponse;
 import com.campusx.listing.dto.CreateListingRequest;
 import com.campusx.listing.dto.ListingResponse;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 
 /** Business rules for listings. Every public method is one transaction. */
@@ -21,22 +24,35 @@ import java.util.List;
 public class ListingService {
 
     static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    static final int FEED_PAGE_SIZE = 20;
 
     private final ListingRepository listingRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
     private final ListingMapper mapper;
+    private final ListingCache cache;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     public ListingService(ListingRepository listingRepository, CategoryRepository categoryRepository,
-                          UserRepository userRepository, ListingMapper mapper) {
+                          UserRepository userRepository, ListingMapper mapper, ListingCache cache,
+                          RateLimiter rateLimiter, RateLimitProperties rateLimits) {
         this.listingRepository = listingRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
         this.mapper = mapper;
+        this.cache = cache;
+        this.rateLimiter = rateLimiter;
+        this.rateLimits = rateLimits;
     }
 
     @Transactional
     public ListingResponse create(Long ownerId, CreateListingRequest req) {
+        if (!rateLimiter.tryAcquire("rl:user:" + ownerId + ":listings", rateLimits.listingsPerHourPerUser(),
+                Duration.ofHours(1))) {
+            throw ApiException.tooManyRequests("RATE_LIMITED",
+                    "You can create at most " + rateLimits.listingsPerHourPerUser() + " listings per hour");
+        }
         BigDecimal price = req.price();
         if (req.type() == ListingType.SALE && price == null) {
             throw ApiException.badRequest("PRICE_REQUIRED", "A SALE listing needs a price greater than 0");
@@ -48,19 +64,39 @@ public class ListingService {
         Listing listing = new Listing(userRepository.getReferenceById(ownerId), req.type(), req.title().trim(),
                 req.description().trim(), category, price, req.locationText());
         Listing saved = listingRepository.save(listing);
+        cache.evictAfterCommit(saved.getId());   // new item must appear in the recent feed
         return mapper.toResponse(listingRepository.findWithDetailsById(saved.getId()).orElseThrow());
     }
 
+    /** Cache-aside read of listing detail (key listing:{id}, TTL 10 min). */
     @Transactional(readOnly = true)
     public ListingResponse get(Long id) {
-        return mapper.toResponse(findWithDetails(id));
+        return cache.getListing(id).orElseGet(() -> {
+            ListingResponse fresh = mapper.toResponse(findWithDetails(id));
+            cache.putListing(fresh);
+            return fresh;
+        });
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ListingResponse> search(ListingSearchCriteria criteria, int page, int size) {
+        // The home feed (first page, no filters except type) is the hottest query: cache it for 60 s.
+        boolean isHomeFeed = page == 0 && size == FEED_PAGE_SIZE
+                && new ListingSearchCriteria(null, criteria.categoryId(), criteria.minPrice(), criteria.maxPrice(),
+                criteria.status(), criteria.q()).isEmpty();
+        if (isHomeFeed) {
+            var cached = cache.getRecent(criteria.type());
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        }
         var pageable = PageRequest.of(page, size, NEWEST_FIRST);
-        return PageResponse.from(listingRepository.findAll(ListingSpecifications.from(criteria), pageable)
+        var result = PageResponse.from(listingRepository.findAll(ListingSpecifications.from(criteria), pageable)
                 .map(mapper::toResponse));
+        if (isHomeFeed) {
+            cache.putRecent(criteria.type(), result);
+        }
+        return result;
     }
 
     @Transactional
@@ -75,6 +111,7 @@ public class ListingService {
         }
         Category category = req.categoryId() == null ? null : findCategory(req.categoryId());
         listing.updateDetails(trim(req.title()), trim(req.description()), category, req.price(), req.locationText());
+        cache.evictAfterCommit(id);
         // saveAndFlush runs the UPDATE now, so the version check happens inside this method
         // and the response carries the new version number.
         return mapper.toResponse(listingRepository.saveAndFlush(listing));
@@ -84,6 +121,7 @@ public class ListingService {
     public ListingResponse close(Long userId, Long id) {
         Listing listing = findOwned(userId, id);
         listing.close();
+        cache.evictAfterCommit(id);
         return mapper.toResponse(listingRepository.saveAndFlush(listing));
     }
 

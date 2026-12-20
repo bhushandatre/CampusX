@@ -20,6 +20,11 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
   threads:
     virtual:
       enabled: true              # Java 21: each request runs on a cheap virtual thread
@@ -50,3 +55,9 @@ campusx:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
     refresh-token-ttl: 7d
+  rate-limit:
+    requests-per-minute-per-ip: 100
+    listings-per-hour-per-user: 10
+  cache:
+    listing-ttl: 10m
+    recent-feed-ttl: 60s
