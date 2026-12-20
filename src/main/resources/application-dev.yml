@@ -2,3 +2,8 @@
 logging:
   level:
     com.campusx: DEBUG
+
+campusx:
+  auth:
+    # Dev-only key so the app starts without setup. Never reuse it anywhere real.
+    jwt-secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1jYW1wdXN4LWRldi1vbmx5LXNlY3JldC0xMjM0NTY=}

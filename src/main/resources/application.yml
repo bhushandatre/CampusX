@@ -42,3 +42,11 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     operations-sorter: method
+
+campusx:
+  auth:
+    allowed-email-domain: ${CAMPUS_EMAIL_DOMAIN:campus.edu}
+    # Base64-encoded HMAC key, at least 256 bits. Production MUST set JWT_SECRET (openssl rand -base64 48).
+    jwt-secret: ${JWT_SECRET:}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d

@@ -1,0 +1,65 @@
+package com.campusx.support;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Base class for tests that boot the whole app against real containers.
+ * All subclasses share one Spring context (same annotations), so containers start once.
+ * Helpers register users with unique emails, so tests never depend on each other's data.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc
+@Import(TestcontainersConfig.class)
+public abstract class IntegrationTest {
+
+    private static final AtomicInteger USER_SEQ = new AtomicInteger();
+
+    @Autowired
+    protected MockMvc mockMvc;
+
+    @Autowired
+    protected JsonMapper jsonMapper;
+
+    protected String json(Object body) {
+        return jsonMapper.writeValueAsString(body);
+    }
+
+    protected JsonNode read(MvcResult result) throws Exception {
+        return jsonMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    protected static String uniqueEmail() {
+        return "student" + System.nanoTime() + "_" + USER_SEQ.incrementAndGet() + "@campus.edu";
+    }
+
+    /** Registers a fresh user and returns their login response (accessToken, refreshToken). */
+    protected JsonNode registerAndLogin() throws Exception {
+        String email = uniqueEmail();
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", email, "password", "password123", "name", "Test User"))))
+                .andExpect(status().isCreated());
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", email, "password", "password123"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return read(login);
+    }
+
+    protected String tokenOfNewUser() throws Exception {
+        return "Bearer " + registerAndLogin().get("accessToken").asString();
+    }
+}
