@@ -1,0 +1,4 @@
+# Local development (docker compose up for the infrastructure, app started from the IDE or mvn).
+logging:
+  level:
+    com.campusx: DEBUG

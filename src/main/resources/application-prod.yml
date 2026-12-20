@@ -1,0 +1,7 @@
+# Production on EC2. All secrets and endpoints arrive as environment variables.
+logging:
+  structured:
+    format:
+      console: ecs               # one JSON object per log line, easy for CloudWatch to parse
+  level:
+    root: INFO

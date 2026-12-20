@@ -1,0 +1,44 @@
+# Shared settings. Every value that differs per environment comes from an environment
+# variable with a local-friendly default after the colon: ${ENV_VAR:default}.
+spring:
+  application:
+    name: campusx
+  profiles:
+    default: dev
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/campusx}
+    username: ${DB_USERNAME:campusx}
+    password: ${DB_PASSWORD:campusx}
+  jpa:
+    open-in-view: false          # no lazy loading from controllers; services return DTOs
+    hibernate:
+      ddl-auto: validate         # Flyway owns the schema, Hibernate only checks it matches
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  threads:
+    virtual:
+      enabled: true              # Java 21: each request runs on a cheap virtual thread
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework   # trust X-Forwarded-For from Nginx for client IPs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
