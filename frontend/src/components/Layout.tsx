@@ -3,9 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import { useRealtime } from '../realtime'
 import { BellIcon, ChatIcon, HomeIcon, PlusIcon, UserIcon } from './icons'
+import { useT } from '../i18n'
 
 /** App shell: content area plus a bottom tab bar on phones, a side rail on wide screens. */
 export function Layout() {
+  const t = useT()
   const { pathname } = useLocation()
   useRealtime(true)
   const { data } = useQuery({
@@ -22,11 +24,11 @@ export function Layout() {
       <nav className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col gap-1 border-r border-line px-3 py-6 md:flex">
         <Brand />
         <div className="mt-6 flex flex-col gap-1">
-          <RailLink to="/" icon={<HomeIcon />} label="Browse" end />
-          <RailLink to="/new" icon={<PlusIcon />} label="Post" />
-          <RailLink to="/inbox" icon={<ChatIcon />} label="Messages" />
-          <RailLink to="/alerts" icon={<BellIcon />} label="Alerts" badge={unread} />
-          <RailLink to="/me" icon={<UserIcon />} label="Profile" />
+          <RailLink to="/" icon={<HomeIcon />} label={t('Browse')} end />
+          <RailLink to="/new" icon={<PlusIcon />} label={t('Post')} />
+          <RailLink to="/inbox" icon={<ChatIcon />} label={t('Messages')} />
+          <RailLink to="/alerts" icon={<BellIcon />} label={t('Alerts')} badge={unread} />
+          <RailLink to="/me" icon={<UserIcon />} label={t('Profile')} />
         </div>
       </nav>
 
@@ -37,16 +39,16 @@ export function Layout() {
       {!hideNav && (
         <nav className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 backdrop-blur md:hidden">
           <div className="mx-auto flex max-w-md items-end justify-around px-2 pt-1.5">
-            <TabLink to="/" icon={<HomeIcon />} label="Browse" end />
-            <TabLink to="/inbox" icon={<ChatIcon />} label="Messages" />
-            <NavLink to="/new" className="-mt-5 flex flex-col items-center" aria-label="Post">
+            <TabLink to="/" icon={<HomeIcon />} label={t('Browse')} end />
+            <TabLink to="/inbox" icon={<ChatIcon />} label={t('Messages')} />
+            <NavLink to="/new" className="-mt-5 flex flex-col items-center" aria-label={t('Post')}>
               <span className="flex h-13 w-13 items-center justify-center rounded-2xl bg-accent text-ink shadow-[0_6px_16px_-6px_rgba(244,183,64,0.9)]">
                 <PlusIcon width={26} height={26} />
               </span>
-              <span className="mt-0.5 text-[11px] font-medium text-muted">Post</span>
+              <span className="mt-0.5 text-[11px] font-medium text-muted">{t('Post')}</span>
             </NavLink>
-            <TabLink to="/alerts" icon={<BellIcon />} label="Alerts" badge={unread} />
-            <TabLink to="/me" icon={<UserIcon />} label="Profile" />
+            <TabLink to="/alerts" icon={<BellIcon />} label={t('Alerts')} badge={unread} />
+            <TabLink to="/me" icon={<UserIcon />} label={t('Profile')} />
           </div>
         </nav>
       )}

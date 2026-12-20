@@ -47,6 +47,13 @@ services:
       MAIL_FROM: ${MAIL_FROM:-CampusX <no-reply@example.com>}
       SERPAPI_KEY: ${SERPAPI_KEY:-}
       WS_ALLOWED_ORIGINS: ${APP_URL}
+      IMAGE_MODERATION: ${IMAGE_MODERATION:-basic}      # rekognition = Amazon Rekognition content check
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}            # empty = generated once and kept in MySQL
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: mailto:${ADMIN_EMAILS:-admin@campus.edu}
+      TRACING_SAMPLING: "0.1"
+      TRACING_EXPORT_ENABLED: ${TRACING_EXPORT_ENABLED:-false}   # true + OTLP_TRACES_ENDPOINT to send traces
+      OTLP_TRACES_ENDPOINT: ${OTLP_TRACES_ENDPOINT:-}
       JAVA_OPTS: "-Xmx384m -XX:+ExitOnOutOfMemoryError"
     mem_limit: 640m
     depends_on:

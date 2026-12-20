@@ -1,3 +1,4 @@
+import { useT } from '../i18n'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import type { ListingStatus, ListingType, LostFoundKind } from '../types'
 import { initials } from '../format'
@@ -90,10 +91,11 @@ export function Avatar({ name, size = 40 }: { name: string | null | undefined; s
 }
 
 export function TypeBadge({ type, kind }: { type: ListingType; kind?: LostFoundKind | null }) {
-  if (type === 'SALE') return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-[#8a5a00]">For sale</span>
-  if (kind === 'LOST') return <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">Lost</span>
-  if (kind === 'FOUND') return <span className="rounded-full bg-ok-soft px-2 py-0.5 text-xs font-semibold text-ok">Found</span>
-  return <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">Lost &amp; found</span>
+  const t = useT()
+  if (type === 'SALE') return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-[#8a5a00]">{t('For sale')}</span>
+  if (kind === 'LOST') return <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">{t('Lost')}</span>
+  if (kind === 'FOUND') return <span className="rounded-full bg-ok-soft px-2 py-0.5 text-xs font-semibold text-ok">{t('Found')}</span>
+  return <span className="rounded-full bg-lost-soft px-2 py-0.5 text-xs font-semibold text-lost">{t('Lost & found')}</span>
 }
 
 const statusStyle: Record<ListingStatus, [string, string]> = {
@@ -104,6 +106,7 @@ const statusStyle: Record<ListingStatus, [string, string]> = {
 }
 
 export function StatusBadge({ status }: { status: ListingStatus }) {
+  const t = useT()
   const [label, cls] = statusStyle[status]
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{t(label)}</span>
 }

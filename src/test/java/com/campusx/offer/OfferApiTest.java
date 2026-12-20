@@ -44,6 +44,9 @@ class OfferApiTest extends IntegrationTest {
         mockMvc.perform(post("/api/v1/offers/" + mine + "/accept").header("Authorization", buyer))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_YOUR_TURN"));
         mockMvc.perform(post("/api/v1/offers/" + mine + "/counter").header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("amount", 4500))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COUNTER_TOO_HIGH"));
+        mockMvc.perform(post("/api/v1/offers/" + mine + "/counter").header("Authorization", seller)
                         .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("amount", 3500))))
                 .andExpect(jsonPath("$.status").value("COUNTERED"));
 

@@ -39,7 +39,9 @@ It creates the private S3 bucket (with CORS for pre-signed PUTs), the 3 on-deman
 
 **Why an IAM role and not access keys?** The instance gets short-lived credentials from the instance metadata
 service, rotated automatically. Nothing secret sits in code, `.env` or the image, and the policy only allows the
-exact tables, bucket prefix and log group the app needs.
+exact tables, bucket prefix and log group the app needs. The policy also allows `s3:DeleteObject` (the image
+worker deletes rejected photos) and `rekognition:DetectModerationLabels` (only used when `IMAGE_MODERATION=rekognition`).
+If you ran the script before 2026-12-20, re-run the `aws iam put-role-policy` step from it to pick up those two.
 
 ## 3. Launch the instance
 
@@ -111,6 +113,14 @@ In the GitHub repo, Settings → Secrets and variables → Actions:
 Every push to `main` then runs tests → builds and pushes the image → SSHes in and runs
 `docker compose pull && docker compose up -d`. SSH is limited to your IP by the security group, so for CI
 deploys either add GitHub's runner IP ranges or temporarily open port 22; a safer upgrade is AWS SSM Run Command.
+
+## 4b. Optional: photo checks, push and tracing
+
+* **Rekognition photo check:** add `IMAGE_MODERATION=rekognition` to `.env`. About $1 per 1,000 images
+  (new-account credits cover a campus pilot easily). Without it, only tiny or blank photos are rejected.
+* **Push notifications** need HTTPS (step 6). Keys are generated on first start; set `VAPID_SUBJECT=mailto:you@yourdomain`.
+* **Tracing:** off by default in production. To use it, run Jaeger (or the AWS Distro for OpenTelemetry collector
+  for X-Ray), then set `TRACING_EXPORT_ENABLED=true` and `OTLP_TRACES_ENDPOINT`. Keep `TRACING_SAMPLING=0.1`.
 
 ## 6. HTTPS (optional, needs a domain)
 

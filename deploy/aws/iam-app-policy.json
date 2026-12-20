@@ -10,8 +10,14 @@
     {
       "Sid": "S3CampusxImages",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
       "Resource": "arn:aws:s3:::BUCKET_NAME/listings/*"
+    },
+    {
+      "Sid": "RekognitionPhotoCheck",
+      "Effect": "Allow",
+      "Action": ["rekognition:DetectModerationLabels"],
+      "Resource": "*"
     },
     {
       "Sid": "CloudWatchLogs",

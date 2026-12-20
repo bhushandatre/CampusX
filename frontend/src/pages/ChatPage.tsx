@@ -7,9 +7,11 @@ import { clockTime } from '../format'
 import { PageHeader } from '../components/Layout'
 import { Avatar, Button, ErrorBox, PageSpinner } from '../components/ui'
 import { BackIcon, SendIcon } from '../components/icons'
+import { useT } from '../i18n'
 
 /** One conversation. New messages arrive by polling every 3 s (simple and enough for a campus). */
 export function ChatPage() {
+  const t = useT()
   const conversationId = decodeURIComponent(useParams().id!)
   const { listingId, a, b } = parseConversationId(conversationId)
   const me = useMe()
@@ -61,7 +63,7 @@ export function ChatPage() {
     }
   }
 
-  const back = <button onClick={() => navigate(-1)} className="-ml-2 rounded-lg p-2 hover:bg-line/50" aria-label="Back"><BackIcon /></button>
+  const back = <button onClick={() => navigate(-1)} className="-ml-2 rounded-lg p-2 hover:bg-line/50" aria-label={t('Back')}><BackIcon /></button>
   return (
     <div className="flex h-dvh flex-col md:h-screen">
       <PageHeader left={back} title={
@@ -77,11 +79,11 @@ export function ChatPage() {
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {messages.hasNextPage && (
           <div className="mb-3 flex justify-center">
-            <Button variant="ghost" loading={messages.isFetchingNextPage} onClick={() => messages.fetchNextPage()}>Load older messages</Button>
+            <Button variant="ghost" loading={messages.isFetchingNextPage} onClick={() => messages.fetchNextPage()}>{t('Load older messages')}</Button>
           </div>
         )}
         {messages.isPending ? <PageSpinner /> : items.length === 0 ? (
-          <p className="mt-10 text-center text-sm text-muted">Say hi 👋 Ask about the item or agree a place to meet.</p>
+          <p className="mt-10 text-center text-sm text-muted">{t('Say hi 👋 Ask about the item or agree a place to meet.')}</p>
         ) : (
           <div className="space-y-1.5">
             {items.map((m) => {
@@ -105,9 +107,9 @@ export function ChatPage() {
         <div className="flex items-end gap-2">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }}
-            placeholder="Write a message…"
+            placeholder={t('Write a message…')}
             className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-paper px-3.5 py-2.5 text-[15px] outline-none focus:border-brand" />
-          <Button type="submit" loading={sending} disabled={!text.trim()} className="h-11 w-11 shrink-0 !px-0" aria-label="Send">
+          <Button type="submit" loading={sending} disabled={!text.trim()} className="h-11 w-11 shrink-0 !px-0" aria-label={t('Send')}>
             {!sending && <SendIcon width={19} height={19} />}
           </Button>
         </div>

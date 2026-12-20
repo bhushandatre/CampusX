@@ -1,6 +1,7 @@
 import type {
-  Category, Claim, Conversation, CursorPage, Listing, ListingStatus, ListingType, LostFoundKind, Match, Message,
-  ModerationAction, ModerationCase, Notification, Page, PriceComparison, ReportReason, Tokens, UploadUrl, User,
+  AuditEntry, Category, Claim, Conversation, CursorPage, DealOffer, Listing, ListingStatus, ListingType, LostFoundKind,
+  Match, Message, ModerationAction, ModerationCase, Notification, Page, PriceComparison, RatingItem, ReportReason,
+  SavedSearch, Tokens, TrustProfile, UploadUrl, User, WatchedItem,
 } from './types'
 
 /** Error thrown for any non-2xx response, carrying the API's {code, message, fieldErrors}. */
@@ -179,6 +180,37 @@ export const api = {
   sendMessage: (listingId: number, body: string, recipientId?: number) =>
     request<Message>('POST', `/listings/${listingId}/messages`, { body, recipientId }),
 
+  // Make an offer
+  makeOffer: (id: number, amount: number, message?: string) =>
+    request<DealOffer>('POST', `/listings/${id}/offers`, { amount, message }),
+  listingOffers: (id: number) => request<DealOffer[]>('GET', `/listings/${id}/offers`),
+  myOffers: () => request<DealOffer[]>('GET', '/offers/mine'),
+  counterOffer: (offerId: number, amount: number) => request<DealOffer>('POST', `/offers/${offerId}/counter`, { amount }),
+  acceptOffer: (offerId: number) => request<DealOffer>('POST', `/offers/${offerId}/accept`),
+  rejectOffer: (offerId: number) => request<DealOffer>('POST', `/offers/${offerId}/reject`),
+  withdrawOffer: (offerId: number) => request<DealOffer>('DELETE', `/offers/${offerId}`),
+
+  // Ratings and trust score
+  rate: (id: number, stars: number, comment?: string) => request<RatingItem>('POST', `/listings/${id}/rating`, { stars, comment }),
+  myRating: (id: number) => request<RatingItem>('GET', `/listings/${id}/rating`),
+  trustProfile: (userId: number) => request<TrustProfile>('GET', `/users/${userId}/ratings`),
+
+  // Wishlist and saved searches
+  watch: (id: number) => request<void>('PUT', `/listings/${id}/watch`),
+  unwatch: (id: number) => request<void>('DELETE', `/listings/${id}/watch`),
+  isWatching: (id: number) => request<{ watching: boolean }>('GET', `/listings/${id}/watch`),
+  watchlist: () => request<WatchedItem[]>('GET', '/watchlist'),
+  savedSearches: () => request<SavedSearch[]>('GET', '/saved-searches'),
+  saveSearch: (s: { q?: string; type?: ListingType; categoryId?: number; maxPrice?: number }) =>
+    request<SavedSearch>('POST', '/saved-searches', s),
+  deleteSavedSearch: (id: number) => request<void>('DELETE', `/saved-searches/${id}`),
+
+  // Push notifications and admin audit log
+  pushConfig: () => request<{ publicKey: string; devices: number }>('GET', '/push/config'),
+  pushSubscribe: (sub: PushSubscriptionJSON) => request<void>('POST', '/push/subscriptions', sub),
+  pushUnsubscribe: (endpoint: string) => request<void>('DELETE', '/push/subscriptions', { endpoint }),
+  auditLog: () => request<AuditEntry[]>('GET', '/admin/audit?limit=50'),
+
   notifications: () => request<CursorPage<Notification>>('GET', '/notifications?limit=50'),
   markRead: (createdAt: string) => request<void>('POST', `/notifications/${enc(createdAt)}/read`),
 }
@@ -195,6 +227,8 @@ export async function uploadImage(listingId: number, file: File) {
     body: file,
   })
   if (!res.ok) throw new ApiRequestError(res.status, 'UPLOAD_FAILED', 'Photo upload failed, try again')
+  // Tell the API the bytes are in S3: the image worker makes a thumbnail, checks it and runs photo matching.
+  await request<void>('POST', `/listings/${listingId}/images/${target.position}/uploaded`)
 }
 
 /** conversationId = listingId#smallerUserId#largerUserId, the same rule as the server. */

@@ -11,8 +11,11 @@ import type { Claim, Listing, Match, ReportReason } from '../types'
 import { PriceCompareResult } from '../components/PriceCompare'
 import { BackIcon, ChatIcon, PinIcon } from '../components/icons'
 import { PhotoUploader } from '../components/PhotoUploader'
+import { BuyerOffer, RateOwner, SellerOffers, TrustBadge, WatchButton } from '../components/Deals'
+import { useT } from '../i18n'
 
 export function ListingPage() {
+  const t = useT()
   const id = Number(useParams().id)
   const me = useMe()
   const navigate = useNavigate()
@@ -82,11 +85,11 @@ export function ListingPage() {
   const myRequest = !isOwner && claim.data?.claimantId === me.id && claim.data.status !== 'CANCELLED' ? claim.data : undefined
   const otherForChat = isOwner ? claim.data?.claimantId : l.ownerId
   const chatTarget = otherForChat ? `/chat/${encodeURIComponent(conversationIdFor(l.id, me.id, otherForChat))}` : null
-  const actionLabel = l.type === 'SALE' ? 'Reserve this item' : 'This is mine, claim it'
+  const actionLabel = l.type === 'SALE' ? t('Reserve this item') : t('This is mine, claim it')
 
   return (
     <div className="pb-28 md:pb-8">
-      <PageHeader title={l.title} left={back} />
+      <PageHeader title={l.title} left={back} right={!isOwner ? <WatchButton listingId={l.id} /> : undefined} />
       <div className="md:grid md:grid-cols-2 md:gap-6 md:p-4">
         <div>
           <div className="relative aspect-square bg-paper md:overflow-hidden md:rounded-2xl">
@@ -112,12 +115,12 @@ export function ListingPage() {
         <div className="space-y-5 px-4 pt-4 md:px-0 md:pt-0">
           <div>
             <div className="flex flex-wrap items-center gap-2"><TypeBadge type={l.type} kind={l.kind} /><StatusBadge status={l.status} />
-              <span className="text-xs text-muted">{l.categoryName}</span></div>
+              <span className="text-xs text-muted">{t(l.categoryName)}</span></div>
             <h2 className="mt-2 text-2xl font-extrabold leading-tight">{l.title}</h2>
             {l.type === 'SALE' && <p className="mt-1 text-2xl font-bold text-brand">{formatPrice(l.price)}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
               {l.locationText && <span className="inline-flex items-center gap-1"><PinIcon width={15} height={15} />{l.locationText}</span>}
-              <span>Posted {timeAgo(l.createdAt)}</span>
+              <span>{t('Posted')} {timeAgo(l.createdAt)}</span>
             </div>
           </div>
 
@@ -134,10 +137,10 @@ export function ListingPage() {
             <section className="rounded-2xl border border-line bg-card p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold">💸 Compare online</h3>
-                  <p className="text-sm text-muted">Is {formatPrice(l.price)} a good deal?</p>
+                  <h3 className="font-semibold">💸 {t('Compare online')}</h3>
+                  <p className="text-sm text-muted">{t('Is {price} a good deal?', { price: formatPrice(l.price) })}</p>
                 </div>
-                {!comparing && <Button variant="outline" onClick={() => setComparing(true)}>Check prices</Button>}
+                {!comparing && <Button variant="outline" onClick={() => setComparing(true)}>{t('Check prices')}</Button>}
               </div>
               {comparing && (
                 <div className="mt-3">
@@ -150,26 +153,31 @@ export function ListingPage() {
           <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3">
             <Avatar name={l.ownerName} />
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted">{l.type === 'SALE' ? 'Seller' : 'Posted by'}</p>
-              <p className="truncate font-semibold">{isOwner ? 'You' : l.ownerName}</p>
+              <p className="flex items-center gap-2 text-xs text-muted">{l.type === 'SALE' ? t('Seller') : t('Posted by')}
+                <Link to={`/users/${l.ownerId}`} aria-label={t('Ratings')}><TrustBadge average={l.ownerRating} count={l.ownerRatingCount} /></Link></p>
+              <p className="truncate font-semibold">{isOwner ? t('You') : l.ownerName}</p>
             </div>
             {!isOwner && chatTarget && (
-              <Link to={chatTarget}><Button variant="outline"><ChatIcon width={18} height={18} />Message</Button></Link>
+              <Link to={chatTarget}><Button variant="outline"><ChatIcon width={18} height={18} />{t('Message')}</Button></Link>
             )}
           </div>
+
+          {l.type === 'SALE' && !isOwner && (l.status === 'OPEN' || (l.status === 'RESERVED' && claimedByMe)) && <BuyerOffer listing={l} />}
+          {l.type === 'SALE' && isOwner && <SellerOffers listing={l} />}
+          {claimedByMe && <RateOwner listing={l} />}
 
           {taken && claim.data && (isOwner || claimedByMe) && (
             <div className="rounded-2xl border border-accent/40 bg-accent-soft p-3.5">
               <p className="font-semibold">
                 {claimedByMe
-                  ? (l.type === 'SALE' ? 'You reserved this item 🎉' : 'You claimed this item 🎉')
-                  : `${l.type === 'SALE' ? 'Reserved' : 'Claimed'} by ${claim.data.claimantName}`}
+                  ? (l.type === 'SALE' ? t('You reserved this item 🎉') : t('You claimed this item 🎉'))
+                  : t(l.type === 'SALE' ? 'Reserved by {name}' : 'Claimed by {name}', { name: claim.data.claimantName ?? '' })}
               </p>
               <p className="mt-0.5 text-sm text-ink/70">
-                {claimedByMe ? 'Message the owner to agree a time and place.' : 'Message them to arrange the hand-over, then close the listing.'}
+                {claimedByMe ? t('Message the owner to agree a time and place.') : t('Message them to arrange the hand-over, then close the listing.')}
               </p>
               {isOwner && chatTarget && (
-                <Link to={chatTarget} className="mt-3 inline-block"><Button variant="primary"><ChatIcon width={18} height={18} />Message {claim.data.claimantName?.split(' ')[0]}</Button></Link>
+                <Link to={chatTarget} className="mt-3 inline-block"><Button variant="primary"><ChatIcon width={18} height={18} />{t('Message')} {claim.data.claimantName?.split(' ')[0]}</Button></Link>
               )}
             </div>
           )}
@@ -207,11 +215,11 @@ export function ListingPage() {
 
           {isOwner && l.status !== 'CLOSED' && (
             <div className="flex gap-2">
-              {l.status === 'OPEN' && <Link to={`/listings/${l.id}/edit`} className="flex-1"><Button variant="outline" className="w-full">Edit</Button></Link>}
+              {l.status === 'OPEN' && <Link to={`/listings/${l.id}/edit`} className="flex-1"><Button variant="outline" className="w-full">{t('Edit')}</Button></Link>}
               {confirmClose ? (
-                <Button variant="danger" className="flex-1" loading={closeMutation.isPending} onClick={() => closeMutation.mutate()}>Yes, close it</Button>
+                <Button variant="danger" className="flex-1" loading={closeMutation.isPending} onClick={() => closeMutation.mutate()}>{t('Yes, close it')}</Button>
               ) : (
-                <Button variant="danger" className="flex-1" onClick={() => setConfirmClose(true)}>{taken ? 'Mark as done' : 'Close listing'}</Button>
+                <Button variant="danger" className="flex-1" onClick={() => setConfirmClose(true)}>{taken ? t('Mark as done') : t('Close listing')}</Button>
               )}
             </div>
           )}
@@ -222,22 +230,22 @@ export function ListingPage() {
         <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 px-4 pt-3 backdrop-blur md:static md:mt-6 md:border-0 md:bg-transparent md:px-4">
           {asking ? (
             <form className="mx-auto max-w-md space-y-3 md:max-w-xl" onSubmit={(e) => { e.preventDefault(); claimMutation.mutate() }}>
-              <p className="font-semibold">Prove it's yours</p>
+              <p className="font-semibold">{t("Prove it's yours")}</p>
               {l.verificationQuestion
                 ? <p className="text-sm text-ink/80">The finder asks: <span className="font-semibold">{l.verificationQuestion}</span></p>
                 : <p className="text-sm text-ink/80">Describe something only the owner would know (a mark, what's inside, the lock screen…).</p>}
               <TextArea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2} maxLength={500} autoFocus
                 required={!!l.verificationQuestion} placeholder="Your answer" />
               <div className="flex gap-2">
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setAsking(false)}>Cancel</Button>
-                <Button type="submit" variant="accent" className="flex-1" loading={claimMutation.isPending}>Send request</Button>
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setAsking(false)}>{t('Cancel')}</Button>
+                <Button type="submit" variant="accent" className="flex-1" loading={claimMutation.isPending}>{t('Send request')}</Button>
               </div>
             </form>
           ) : (
             <div className="mx-auto flex max-w-md items-center gap-3 md:max-w-none md:justify-end">
               {l.type === 'SALE' && <span className="text-xl font-bold text-brand md:hidden">{formatPrice(l.price)}</span>}
               {l.kind === 'LOST' ? (
-                chatTarget && <Link to={chatTarget} className="flex-1 md:flex-none"><Button variant="accent" className="w-full">I found this, message them</Button></Link>
+                chatTarget && <Link to={chatTarget} className="flex-1 md:flex-none"><Button variant="accent" className="w-full">{t('I found this, message them')}</Button></Link>
               ) : (
                 <Button variant="accent" className="flex-1 md:flex-none" loading={claimMutation.isPending}
                   onClick={() => (l.type === 'SALE' ? claimMutation.mutate() : setAsking(true))}>
@@ -262,10 +270,11 @@ function ReportPost({ listingId }: { listingId: number }) {
   const [reason, setReason] = useState<ReportReason>('SCAM')
   const [details, setDetails] = useState('')
   const report = useMutation({ mutationFn: () => api.report(listingId, reason, details.trim() || undefined) })
+  const t = useT()
 
   if (report.isSuccess) return <p className="text-sm text-muted">Thanks. A moderator will review this post.</p>
   if (!open) {
-    return <button className="text-sm text-muted underline-offset-2 hover:underline" onClick={() => setOpen(true)}>🚩 Report this post</button>
+    return <button className="text-sm text-muted underline-offset-2 hover:underline" onClick={() => setOpen(true)}>🚩 {t('Report this post')}</button>
   }
   return (
     <form className="space-y-2.5 rounded-2xl border border-line bg-card p-3.5" onSubmit={(e) => { e.preventDefault(); report.mutate() }}>
@@ -317,10 +326,11 @@ function ReminderControl({ listing, onChanged }: { listing: Listing; onChanged: 
 }
 
 function PossibleMatches({ matches, listing, onChanged }: { matches: Match[]; listing: Listing; onChanged: () => void }) {
+  const t = useT()
   const mineIsLost = listing.kind === 'LOST'
   return (
     <section className="rounded-2xl border border-line bg-card p-3.5">
-      <h3 className="font-semibold">🔎 Possible matches</h3>
+      <h3 className="font-semibold">🔎 {t('Possible matches')}</h3>
       {matches.length === 0 ? (
         <p className="mt-1 text-sm text-muted">
           {mineIsLost
@@ -347,7 +357,7 @@ function PossibleMatches({ matches, listing, onChanged }: { matches: Match[]; li
                     <p className="text-xs text-muted">{m.listing.ownerName} · {timeAgo(m.listing.createdAt)}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${m.score >= 75 ? 'bg-ok-soft text-ok' : 'bg-accent-soft text-[#8a5a00]'}`}>
-                    {m.score >= 75 ? 'Strong' : 'Likely'}
+                    {m.score >= 75 ? t('Strong') : t('Likely')}
                   </span>
                 </Link>
               </li>

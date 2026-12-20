@@ -80,6 +80,9 @@ public class OfferService {
         if (price.compareTo(offer.getAmount()) <= 0) {
             throw ApiException.badRequest("COUNTER_TOO_LOW", "A counter offer must be above the buyer's offer");
         }
+        if (price.compareTo(offer.getListing().getPrice()) > 0) {
+            throw ApiException.badRequest("COUNTER_TOO_HIGH", "A counter offer cannot be above the asking price");
+        }
         offer.counter(price);
         Offer saved = flush(offer);
         alert(offer.getBuyer().getId(), NotificationType.OFFER_COUNTERED, offer.getListing(), offer, "countered",

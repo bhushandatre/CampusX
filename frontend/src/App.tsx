@@ -14,6 +14,7 @@ import { ProfilePage } from './pages/ProfilePage'
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/AccountPages'
 import { AdminPage } from './pages/AdminPage'
 import { ComparePage } from './pages/ComparePage'
+import { MyOffersPage, SavedItemsPage, SavedSearchesPage, TrustPage } from './pages/CollectionsPages'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -43,6 +44,10 @@ export function App() {
           <Route path="/me" element={<ProfilePage />} />
           <Route path="/compare" element={<ComparePage />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/saved" element={<SavedItemsPage />} />
+          <Route path="/searches" element={<SavedSearchesPage />} />
+          <Route path="/offers" element={<MyOffersPage />} />
+          <Route path="/users/:id" element={<TrustPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -5,11 +5,15 @@ import type { Notification } from '../types'
 import { timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { EmptyState, ErrorBox, PageSpinner } from '../components/ui'
+import { useT } from '../i18n'
 
 const icon: Record<Notification['type'], string> = { LISTING_CLAIMED: '🙌', LISTING_RESERVED: '🤝', NEW_MESSAGE: '💬', POSSIBLE_MATCH: '🔎',
-  CLAIM_REQUESTED: '🙋', CLAIM_APPROVED: '✅', CLAIM_REJECTED: '✖️', LISTING_EXPIRED: '⏰' }
+  CLAIM_REQUESTED: '🙋', CLAIM_APPROVED: '✅', CLAIM_REJECTED: '✖️', LISTING_EXPIRED: '⏰', IMAGE_REJECTED: '🖼️',
+  SAVED_SEARCH_HIT: '🔔', PRICE_DROP: '📉', OFFER_RECEIVED: '💰', OFFER_COUNTERED: '↩️', OFFER_ACCEPTED: '🤝',
+  OFFER_REJECTED: '✖️', NEW_RATING: '⭐' }
 
 export function AlertsPage() {
+  const t = useT()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const alerts = useQuery({ queryKey: ['notifications'], queryFn: api.notifications, refetchInterval: 15_000 })
@@ -24,10 +28,10 @@ export function AlertsPage() {
 
   return (
     <div>
-      <PageHeader title="Alerts" />
+      <PageHeader title={t('Alerts')} />
       {alerts.isPending ? <PageSpinner /> : alerts.isError ? <div className="p-4"><ErrorBox error={alerts.error} /></div>
         : alerts.data.items.length === 0 ? (
-          <EmptyState title="You're all caught up" text="We'll tell you when someone claims, reserves or messages you, or posts something that looks like your lost item." />
+          <EmptyState title={t("You're all caught up")} text={t("We'll tell you when someone claims, reserves or messages you, or posts something that looks like your lost item.")} />
         ) : (
           <ul className="divide-y divide-line">
             {alerts.data.items.map((n) => (

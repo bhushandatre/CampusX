@@ -32,6 +32,8 @@ services:
       APP_URL: http://localhost:3000
       ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@campus.edu}
       SERPAPI_KEY: ${SERPAPI_KEY:-}
+      TRACING_EXPORT_ENABLED: "true"                        # spans go to Jaeger, UI on http://localhost:16686
+      OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       JAVA_OPTS: "-Xmx384m -XX:+ExitOnOutOfMemoryError"
     depends_on:
       mysql:
@@ -45,6 +47,8 @@ services:
       localstack:
         condition: service_healthy
       mailpit:
+        condition: service_started
+      jaeger:
         condition: service_started
 
   mysql:
@@ -141,6 +145,13 @@ services:
     ports:
       - "8025:8025"
       - "1025:1025"
+
+  # Distributed tracing: one trace per request, through Kafka and the consumers. UI: http://localhost:16686
+  jaeger:
+    image: jaegertracing/jaeger:2.14.0
+    ports:
+      - "16686:16686"
+      - "4318:4318"     # OTLP over HTTP, used by the app
 
   prometheus:
     image: prom/prometheus:latest

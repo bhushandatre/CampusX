@@ -343,3 +343,44 @@ open http://localhost:3001   # Grafana: CampusX overview
 1. What problem does the transactional outbox solve, and what delivery guarantee do you get? (Dual write between DB and Kafka; at-least-once, so consumers must be idempotent.)
 2. How do you run a scheduled job exactly once with 3 app instances? (ShedLock row lock, or SKIP LOCKED work sharing; explain lockAtMostFor and clock skew.)
 3. How do you push a chat message to a user connected to a different server? (Broadcast consumer group per instance, or Redis pub/sub, or a connection gateway; each instance only writes to the sockets it owns.)
+
+---
+
+## Extra: growth batch (search, trust, deals, push, observability)
+
+**What and why.** The features a campus marketplace needs once people actually use it, each one a backend
+pattern you can explain in an interview:
+
+| Feature | Pattern |
+|---|---|
+| Typo-tolerant full-text search | MySQL FULLTEXT via a Hibernate `FunctionContributor`, vocabulary table + Levenshtein correction (V8) |
+| Per-user rate limiting | Redis token bucket in one Lua script, Redis `TIME` as the shared clock, `429` + `Retry-After` |
+| Distributed tracing | OpenTelemetry + Jaeger; trace context stored in the outbox row so async work joins the request's trace |
+| Image processing | Outbox event → worker: decode, content check (pluggable, Rekognition optional), thumbnail, dHash |
+| Image-based matching | Perceptual hash Hamming distance adds to the lost/found match score |
+| Ratings and trust score | Only the verified receiver can rate, once; atomic counter update on the user row |
+| Make an offer | Offer state machine, `@Version`, unique key on a generated column for "one live offer" |
+| Saved searches, wishlist + price drops | Kafka consumers in their own groups, idempotent alerts |
+| Push notifications | Web Push with VAPID and RFC 8291 encryption on plain JDK crypto, SSRF-safe endpoint check |
+| Audit log | Written in the same transaction as the admin action (`Propagation.MANDATORY`) |
+| Hindi + English | Text-as-key dictionary, persisted choice, `<html lang>` |
+| Load test | k6 closed and open models, see [LOAD_TEST.md](LOAD_TEST.md) |
+
+Parked for later: **meet-up spots** (see the README's "Later" section).
+
+**Run:**
+```bash
+docker compose up -d --build
+open http://localhost:16686   # Jaeger: service campusx, open a POST /listings/{id}/images/... trace
+./mvnw test -Dtest='FullTextSearchTest,RateLimitAndTracingTest,ImagePipelineTest,RatingApiTest,OfferApiTest,SavedSearchApiTest,WatchlistApiTest,PushApiTest'
+./load/seed-users.sh 51 && docker run --rm --network host -v $PWD/load:/scripts:ro grafana/k6 run /scripts/campusx.js
+```
+
+**Interview questions**
+1. Token bucket vs fixed window vs sliding log: which would you pick for an API and why? Why run it as a Lua script,
+   and why use Redis `TIME` instead of the app server's clock? (Atomic read-modify-write; one clock for all instances.)
+2. How does a trace survive a hop through Kafka, and why did the outbox need its own `traceparent` column?
+   (Headers carry W3C trace context; the relay runs later on another thread, so the context must be stored with the event.)
+3. Two buyers make offers and the seller accepts one while the other buyer withdraws: what stops a double reserve
+   or a lost update? (`@Version` on the offer and listing, `Propagation.MANDATORY` reuse of the claim rules,
+   the unique key on the generated `active_listing_id`.)

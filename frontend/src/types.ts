@@ -25,6 +25,9 @@ export interface User {
   role: 'USER' | 'ADMIN'
   createdAt: string
   emailAlerts: boolean
+  /** Average stars from people who got an item from this user (null before the first rating). */
+  ratingAverage: number | null
+  ratingCount: number
 }
 
 export interface Category {
@@ -55,6 +58,9 @@ export interface Listing {
   hidden: boolean
   /** When the owner will be emailed a match update (null = no reminder). */
   matchEmailAt: string | null
+  /** The owner's trust score: average stars and how many ratings. */
+  ownerRating: number | null
+  ownerRatingCount: number
   imageUrls: string[]
 }
 
@@ -64,6 +70,8 @@ export interface Page<T> {
   size: number
   totalElements: number
   totalPages: number
+  /** Search only: the query with typos fixed, when the server corrected it. */
+  correctedQuery?: string
 }
 
 export interface CursorPage<T> {
@@ -104,7 +112,8 @@ export interface Conversation {
 }
 
 export type NotificationType = 'LISTING_CLAIMED' | 'LISTING_RESERVED' | 'NEW_MESSAGE' | 'POSSIBLE_MATCH'
-  | 'CLAIM_REQUESTED' | 'CLAIM_APPROVED' | 'CLAIM_REJECTED' | 'LISTING_EXPIRED'
+  | 'CLAIM_REQUESTED' | 'CLAIM_APPROVED' | 'CLAIM_REJECTED' | 'LISTING_EXPIRED' | 'IMAGE_REJECTED' | 'SAVED_SEARCH_HIT'
+  | 'PRICE_DROP' | 'OFFER_RECEIVED' | 'OFFER_COUNTERED' | 'OFFER_ACCEPTED' | 'OFFER_REJECTED' | 'NEW_RATING'
 
 /** A post of the opposite kind that probably describes the same item (GET /listings/{id}/matches). */
 export interface Match {
@@ -162,4 +171,67 @@ export interface ModerationCase {
   ownerName: string
   ownerBanned: boolean
   reports: { reportId: number; reporterName: string; reason: ReportReason; details: string | null; createdAt: string }[]
+}
+
+export type DealStatus = 'PENDING' | 'COUNTERED' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN'
+
+/** A price offer from a buyer on a sale item ("Make an offer"). */
+export interface DealOffer {
+  id: number
+  listingId: number
+  listingTitle: string
+  listingPrice: number
+  buyerId: number
+  buyerName: string
+  amount: number
+  counterAmount: number | null
+  message: string | null
+  status: DealStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RatingItem {
+  id: number
+  stars: number
+  comment: string | null
+  raterName: string
+  listingId: number
+  listingTitle: string
+  createdAt: string
+}
+
+export interface TrustProfile {
+  userId: number
+  name: string
+  average: number | null
+  count: number
+  recent: RatingItem[]
+}
+
+export interface SavedSearch {
+  id: number
+  q: string | null
+  type: ListingType | null
+  categoryId: number | null
+  maxPrice: number | null
+  createdAt: string
+}
+
+export interface WatchedItem {
+  listing: Listing
+  priceWhenSaved: number | null
+  priceDropped: boolean
+  savedAt: string
+}
+
+export interface AuditEntry {
+  id: number
+  adminId: number
+  adminName: string
+  action: string
+  targetType: 'LISTING' | 'USER'
+  targetId: number
+  details: string | null
+  createdAt: string
 }

@@ -4,15 +4,17 @@ import { api } from '../api'
 import { timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { Avatar, EmptyState, ErrorBox, PageSpinner } from '../components/ui'
+import { useT } from '../i18n'
 
 export function InboxPage() {
+  const t = useT()
   const convos = useQuery({ queryKey: ['conversations'], queryFn: api.conversations, refetchInterval: 15_000 })
   return (
     <div>
-      <PageHeader title="Messages" />
+      <PageHeader title={t('Messages')} />
       {convos.isPending ? <PageSpinner /> : convos.isError ? <div className="p-4"><ErrorBox error={convos.error} /></div>
         : convos.data.length === 0 ? (
-          <EmptyState title="No messages yet" text="Open a listing and tap Message to start a chat with its owner." />
+          <EmptyState title={t('No messages yet')} text={t('Open a listing and tap Message to start a chat with its owner.')} />
         ) : (
           <ul className="divide-y divide-line">
             {convos.data.map((c) => (
