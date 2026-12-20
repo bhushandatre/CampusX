@@ -39,6 +39,9 @@ public final class ListingSpecifications {
         if (c.maxPrice() != null) {
             parts.add((root, query, cb) -> cb.lessThanOrEqualTo(root.get("price"), c.maxPrice()));
         }
+        if (c.ownerId() != null) {
+            parts.add((root, query, cb) -> cb.equal(root.get("owner").get("id"), c.ownerId()));
+        }
         if (c.q() != null && !c.q().isBlank()) {
             String pattern = "%" + escapeLike(c.q().trim()) + "%";
             parts.add((root, query, cb) -> cb.or(

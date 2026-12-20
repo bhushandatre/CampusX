@@ -89,7 +89,8 @@ public class MessageRepository {
                 .expressionAttributeValues(Map.of(":u", s(String.valueOf(userId)))));
         return response.items().stream()
                 .map(i -> new ConversationResponse(i.get("conversationId").s(), Long.valueOf(i.get("listingId").n()),
-                        Long.valueOf(i.get("otherUserId").n()), i.get("lastMessageAt").s(), i.get("lastMessagePreview").s()))
+                        null, Long.valueOf(i.get("otherUserId").n()), null, i.get("lastMessageAt").s(),
+                        i.get("lastMessagePreview").s()))
                 .sorted(Comparator.comparing(ConversationResponse::lastMessageAt).reversed())
                 .toList();
     }

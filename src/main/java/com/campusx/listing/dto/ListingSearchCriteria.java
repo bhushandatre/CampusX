@@ -12,10 +12,11 @@ public record ListingSearchCriteria(
         BigDecimal minPrice,
         BigDecimal maxPrice,
         ListingStatus status,
-        String q) {
+        String q,
+        Long ownerId) {
 
     public boolean isEmpty() {
         return type == null && categoryId == null && minPrice == null && maxPrice == null
-                && status == null && (q == null || q.isBlank());
+                && status == null && (q == null || q.isBlank()) && ownerId == null;
     }
 }

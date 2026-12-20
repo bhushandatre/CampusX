@@ -5,6 +5,7 @@ import com.campusx.common.CursorPage;
 import com.campusx.events.MessageSentEvent;
 import com.campusx.listing.Listing;
 import com.campusx.listing.ListingRepository;
+import com.campusx.user.User;
 import com.campusx.user.UserRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -12,8 +13,10 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 
 @Service
 public class MessageService {
@@ -73,7 +76,16 @@ public class MessageService {
         return messageRepository.findMessages(conversation, cursor, limit);
     }
 
+    /** Two batched MySQL lookups (WHERE id IN (...)) add names and titles; no query per conversation. */
     public List<ConversationResponse> conversations(long userId) {
-        return messageRepository.findConversations(userId);
+        List<ConversationResponse> raw = messageRepository.findConversations(userId);
+        Map<Long, String> names = userRepository.findAllById(raw.stream().map(ConversationResponse::otherUserId).toList())
+                .stream().collect(Collectors.toMap(User::getId, User::getName));
+        Map<Long, String> titles = listingRepository.findAllById(raw.stream().map(ConversationResponse::listingId).toList())
+                .stream().collect(Collectors.toMap(Listing::getId, Listing::getTitle));
+        return raw.stream()
+                .map(c -> new ConversationResponse(c.conversationId(), c.listingId(), titles.get(c.listingId()),
+                        c.otherUserId(), names.get(c.otherUserId()), c.lastMessageAt(), c.lastMessagePreview()))
+                .toList();
     }
 }

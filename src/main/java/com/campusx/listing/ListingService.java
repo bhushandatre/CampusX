@@ -98,7 +98,7 @@ public class ListingService {
         // The home feed (first page, no filters except type) is the hottest query: cache it for 60 s.
         boolean isHomeFeed = page == 0 && size == FEED_PAGE_SIZE
                 && new ListingSearchCriteria(null, criteria.categoryId(), criteria.minPrice(), criteria.maxPrice(),
-                criteria.status(), criteria.q()).isEmpty();
+                criteria.status(), criteria.q(), criteria.ownerId()).isEmpty();
         if (isHomeFeed) {
             var cached = cache.getRecent(criteria.type());
             if (cached.isPresent()) {

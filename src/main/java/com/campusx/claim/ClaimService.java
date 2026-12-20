@@ -65,11 +65,24 @@ public class ClaimService {
             events.publishEvent(new ListingClaimedEvent(UUID.randomUUID().toString(), listingId,
                     listing.getOwner().getId(), userId, listing.getType().name(), listing.getTitle(),
                     claim.getCreatedAt()));
-            return new ClaimResponse(claim.getId(), listing.getId(), userId, listing.getStatus(), claim.getCreatedAt());
+            return new ClaimResponse(claim.getId(), listing.getId(), userId, null, listing.getStatus(), claim.getCreatedAt());
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException ex) {
             // Another request won the race between our read and our write.
             throw alreadyTaken();
         }
+    }
+
+    /** Who claimed/reserved a listing. Visible only to the owner and the claimant. */
+    @Transactional(readOnly = true)
+    public ClaimResponse get(Long userId, Long listingId) {
+        Claim claim = claimRepository.findByListingId(listingId)
+                .orElseThrow(() -> ApiException.notFound("CLAIM_NOT_FOUND", "This listing has no claim"));
+        Long claimantId = claim.getClaimant().getId();
+        if (!claim.getListing().isOwnedBy(userId) && !claimantId.equals(userId)) {
+            throw ApiException.forbidden("NOT_A_PARTICIPANT", "Only the owner and the claimant can see the claim");
+        }
+        return new ClaimResponse(claim.getId(), listingId, claimantId, claim.getClaimant().getName(),
+                claim.getListing().getStatus(), claim.getCreatedAt());
     }
 
     private static ApiException alreadyTaken() {

@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 
 import java.util.Map;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,5 +38,14 @@ class ClaimApiTest extends IntegrationTest {
 
         mockMvc.perform(post("/api/v1/listings/999999999/claim").header("Authorization", late))
                 .andExpect(status().isNotFound());
+
+        // Owner and claimant can see who claimed; anyone else cannot
+        mockMvc.perform(get("/api/v1/listings/" + id + "/claim").header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.claimantName").value("Test User"));
+        mockMvc.perform(get("/api/v1/listings/" + id + "/claim").header("Authorization", buyer))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/listings/" + id + "/claim").header("Authorization", late))
+                .andExpect(status().isForbidden());
     }
 }

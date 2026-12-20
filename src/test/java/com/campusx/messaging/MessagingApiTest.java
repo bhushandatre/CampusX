@@ -60,6 +60,8 @@ class MessagingApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].conversationId").value(conversationId))
                 .andExpect(jsonPath("$[0].otherUserId").value(buyerId))
+                .andExpect(jsonPath("$[0].otherUserName").value("Test User"))
+                .andExpect(jsonPath("$[0].listingTitle").value("Guitar"))
                 .andExpect(jsonPath("$[0].lastMessagePreview").value("Yes, come to hostel C"));
 
         // Page 1 (newest) then page 2 via cursor

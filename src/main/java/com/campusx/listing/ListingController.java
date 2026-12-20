@@ -45,7 +45,7 @@ public class ListingController {
         return listingService.create(user.id(), request);
     }
 
-    /** GET /listings?type=SALE&categoryId=1&minPrice=100&maxPrice=500&status=OPEN&q=cycle&page=0&size=20 */
+    /** GET /listings?type=SALE&categoryId=1&minPrice=100&maxPrice=500&status=OPEN&q=cycle&ownerId=7&page=0&size=20 */
     @GetMapping("/listings")
     public PageResponse<ListingResponse> search(
             @RequestParam(required = false) ListingType type,
@@ -54,9 +54,10 @@ public class ListingController {
             @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(required = false) ListingStatus status,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long ownerId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        var criteria = new ListingSearchCriteria(type, categoryId, minPrice, maxPrice, status, q);
+        var criteria = new ListingSearchCriteria(type, categoryId, minPrice, maxPrice, status, q, ownerId);
         return listingService.search(criteria, page, size);
     }
 
