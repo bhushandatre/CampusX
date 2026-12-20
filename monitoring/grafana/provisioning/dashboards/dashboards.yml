@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: campusx
+    folder: CampusX
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

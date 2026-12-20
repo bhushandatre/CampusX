@@ -66,6 +66,14 @@ public class Listing {
     @Column(name = "verification_question", length = 200)
     private String verificationQuestion;
 
+    /** Hidden by moderation (3 reports, or a moderator removed it). Excluded from search and matching. */
+    @Column(nullable = false)
+    private boolean hidden;
+
+    /** When to email the owner a match update (null = no reminder). Set by the owner, cleared once sent. */
+    @Column(name = "match_email_at")
+    private Instant matchEmailAt;
+
     /**
      * Optimistic locking. Hibernate adds "AND version = ?" to every UPDATE and increments it.
      * If another transaction already bumped it, the UPDATE matches 0 rows and Hibernate throws
@@ -130,6 +138,34 @@ public class Listing {
 
     public String getVerificationQuestion() {
         return verificationQuestion;
+    }
+
+    public void setMatchEmailAt(Instant at) {
+        this.matchEmailAt = at;
+    }
+
+    public Instant getMatchEmailAt() {
+        return matchEmailAt;
+    }
+
+    public void hide() {
+        this.hidden = true;
+    }
+
+    public void unhide() {
+        this.hidden = false;
+    }
+
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    /** Moderator removal: close whatever the state, and hide. */
+    public void remove() {
+        if (status != ListingStatus.CLOSED) {
+            this.status = ListingStatus.CLOSED;
+        }
+        this.hidden = true;
     }
 
     public void close() {

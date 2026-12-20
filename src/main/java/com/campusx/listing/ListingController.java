@@ -14,6 +14,8 @@ import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import com.campusx.common.ApiException;
+import com.campusx.user.Role;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,8 +65,13 @@ public class ListingController {
     }
 
     @GetMapping("/listings/{id}")
-    public ListingResponse get(@PathVariable Long id) {
-        return listingService.get(id);
+    public ListingResponse get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        ListingResponse listing = listingService.get(id);
+        // A hidden (moderated) post is only visible to its owner and to moderators.
+        if (listing.hidden() && !listing.ownerId().equals(user.id()) && user.role() != Role.ADMIN) {
+            throw ApiException.notFound("LISTING_NOT_FOUND", "Listing " + id + " not found");
+        }
+        return listing;
     }
 
     @PatchMapping("/listings/{id}")

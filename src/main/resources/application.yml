@@ -40,6 +40,17 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     admin:
       fail-fast: false
+  mail:
+    # Local: Mailpit catches every email (web inbox on http://localhost:8025). Production: Amazon SES SMTP.
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
   threads:
     virtual:
       enabled: true              # Java 21: each request runs on a cheap virtual thread
@@ -53,6 +64,13 @@ management:
     web:
       exposure:
         include: health,info,metrics,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true   # histogram buckets, so Grafana can compute p95 latency
+  health:
+    mail:
+      enabled: false             # a slow SMTP server must not mark the whole app DOWN; mail has retries + DLT
   endpoint:
     health:
       show-details: always
@@ -70,12 +88,26 @@ campusx:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
     refresh-token-ttl: 7d
+    require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
+    admin-emails: ${ADMIN_EMAILS:}       # comma-separated; these accounts get the ADMIN role on sign-up
+    verify-token-ttl: 24h
+    reset-token-ttl: 30m
+  mail:
+    from: ${MAIL_FROM:CampusX <no-reply@campusx.local>}
+    app-url: ${APP_URL:http://localhost:3000}   # used to build links in emails
   rate-limit:
     requests-per-minute-per-ip: 100
     listings-per-hour-per-user: 10
   cache:
     listing-ttl: 10m
     recent-feed-ttl: 60s
+  prices:
+    # Live online prices via SerpApi Google Shopping. Empty = store search links only.
+    serpapi-key: ${SERPAPI_KEY:}
+  listings:
+    expire-after: 30d            # open posts older than this are closed every night at 03:30 IST
+  websocket:
+    allowed-origins: ${WS_ALLOWED_ORIGINS:*}
   kafka:
     partitions: 3                # per topic; max parallel consumers in one group = partitions
   aws:

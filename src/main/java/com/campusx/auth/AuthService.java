@@ -60,7 +60,11 @@ public class AuthService {
             throw ApiException.conflict("EMAIL_TAKEN", "An account with this email already exists");
         }
         // BCrypt adds a random salt and is deliberately slow, which makes brute force expensive.
-        User user = new User(email, passwordEncoder.encode(request.password()), request.name().trim(), Role.USER);
+        User user = new User(email, passwordEncoder.encode(request.password()), request.name().trim(),
+                props.isAdminEmail(email) ? Role.ADMIN : Role.USER);
+        if (!props.requireEmailVerification()) {
+            user.markEmailVerified();
+        }
         return UserResponse.from(userRepository.save(user));
     }
 
@@ -70,6 +74,13 @@ public class AuthService {
                 .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
                 // Same error for "no such user" and "wrong password" so attackers cannot probe emails.
                 .orElseThrow(() -> ApiException.unauthorized("INVALID_CREDENTIALS", "Email or password is wrong"));
+        // Checked only after the password matched, so these do not reveal which emails exist.
+        if (user.isBanned()) {
+            throw ApiException.forbidden("ACCOUNT_BANNED", "This account has been suspended by a moderator");
+        }
+        if (props.requireEmailVerification() && !user.isEmailVerified()) {
+            throw ApiException.forbidden("EMAIL_NOT_VERIFIED", "Open the link we emailed you to verify your address");
+        }
         return issueTokens(user);
     }
 
@@ -80,6 +91,9 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.unauthorized("INVALID_REFRESH_TOKEN",
                         "Refresh token is expired, revoked or unknown"));
         token.revoke();   // dirty checking: Hibernate writes revoked = true at commit
+        if (token.getUser().isBanned()) {
+            throw ApiException.unauthorized("ACCOUNT_BANNED", "This account has been suspended by a moderator");
+        }
         return issueTokens(token.getUser());
     }
 
@@ -96,7 +110,7 @@ public class AuthService {
         return email.endsWith("@" + domain);
     }
 
-    private TokenResponse issueTokens(User user) {
+    TokenResponse issueTokens(User user) {
         String rawRefresh = newRandomToken();
         Instant expiresAt = clock.instant().plus(props.refreshTokenTtl());
         refreshTokenRepository.save(new RefreshToken(user, sha256(rawRefresh), expiresAt));
@@ -108,7 +122,7 @@ public class AuthService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static String newRandomToken() {
+    static String newRandomToken() {
         byte[] bytes = new byte[32];   // 256 bits of randomness
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

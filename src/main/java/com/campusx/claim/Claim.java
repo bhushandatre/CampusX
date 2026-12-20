@@ -90,6 +90,22 @@ public class Claim {
         this.decidedAt = Instant.now();
     }
 
+    /** The claimant takes back a request the finder has not decided yet. */
+    public void cancel() {
+        if (status != ClaimStatus.PENDING) {
+            throw ApiException.conflict("CLAIM_NOT_PENDING", "Only a pending request can be withdrawn");
+        }
+        this.status = ClaimStatus.CANCELLED;
+        this.decidedAt = Instant.now();
+    }
+
+    /** Asking again after withdrawing reuses the row (one row per listing and claimant). */
+    public void reopen(String newAnswer) {
+        this.status = ClaimStatus.PENDING;
+        this.answer = newAnswer;
+        this.decidedAt = null;
+    }
+
     public boolean isPending() {
         return status == ClaimStatus.PENDING;
     }

@@ -13,6 +13,14 @@ public class UserService {
         this.userRepository = userRepository;
     }
 
+    @Transactional
+    public UserResponse updatePreferences(Long userId, boolean emailAlerts) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "User not found"));
+        user.setEmailAlerts(emailAlerts);
+        return UserResponse.from(user);
+    }
+
     @Transactional(readOnly = true)
     public UserResponse getProfile(Long userId) {
         return userRepository.findById(userId)

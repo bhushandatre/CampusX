@@ -8,8 +8,6 @@ import java.util.Optional;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
-    boolean existsByListingIdAndClaimantId(Long listingId, Long claimantId);
-
     @EntityGraph(attributePaths = {"listing", "listing.owner", "claimant"})
     Optional<Claim> findByListingIdAndStatus(Long listingId, ClaimStatus status);
 

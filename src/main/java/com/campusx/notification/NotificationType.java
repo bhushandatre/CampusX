@@ -7,5 +7,6 @@ public enum NotificationType {
     POSSIBLE_MATCH,
     CLAIM_REQUESTED,
     CLAIM_APPROVED,
-    CLAIM_REJECTED
+    CLAIM_REJECTED,
+    LISTING_EXPIRED
 }

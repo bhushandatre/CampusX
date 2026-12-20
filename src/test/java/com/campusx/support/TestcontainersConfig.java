@@ -17,6 +17,12 @@ import org.testcontainers.mysql.MySQLContainer;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
 
+    /** Replaces the SMTP sender (Spring Boot backs off when a JavaMailSender bean exists). */
+    @Bean
+    RecordingMailSender mailSender() {
+        return new RecordingMailSender();
+    }
+
     @Bean
     @ServiceConnection
     MySQLContainer mysqlContainer() {

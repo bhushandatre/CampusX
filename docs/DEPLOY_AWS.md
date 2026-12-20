@@ -74,6 +74,12 @@ MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
 S3_BUCKET=<bucket-from-step-2>
 AWS_REGION=ap-south-1
 CAMPUS_EMAIL_DOMAIN=<your-campus-domain>
+APP_URL=http://<ip-or-domain>          # used in email links
+ADMIN_EMAILS=<your-campus-email>       # becomes a moderator on sign-up
+MAIL_USERNAME=<SES SMTP username>      # step 4a
+MAIL_PASSWORD=<SES SMTP password>
+MAIL_FROM=CampusX <no-reply@<verified-domain-or-address>>
+SERPAPI_KEY=                           # optional: live online prices
 ENV
 chmod 600 .env
 echo <github-PAT-with-read:packages> | docker login ghcr.io -u <your-github-user> --password-stdin
@@ -82,6 +88,17 @@ curl localhost/actuator/health
 ```
 
 Open `http://<ip>/` for the web app and `http://<ip>/swagger-ui.html` for the API docs. Logs: CloudWatch → Log groups → `/campusx/prod`.
+
+## 4a. Email with Amazon SES (verification, password reset, match emails)
+
+1. SES console (ap-south-1) → Identities → verify your sending address or domain.
+2. New SES accounts are in the *sandbox*: they can only send to verified addresses. Request production access
+   (Account dashboard → Request production access) before real students sign up.
+3. SMTP settings → Create SMTP credentials → put the username and password in `.env` as above.
+   Cost: $0.10 per 1,000 emails; CampusX only emails links, 95%+ matches and reminders users asked for.
+
+Without SES set up, sign-up still works but nobody receives the verification link; for a private demo you can set
+`REQUIRE_EMAIL_VERIFICATION=false` in `.env`.
 
 ## 5. Auto-deploy from main
 

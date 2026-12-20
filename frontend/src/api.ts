@@ -1,6 +1,6 @@
 import type {
   Category, Claim, Conversation, CursorPage, Listing, ListingStatus, ListingType, LostFoundKind, Match, Message,
-  Notification, Page, Tokens, UploadUrl, User,
+  ModerationAction, ModerationCase, Notification, Page, PriceComparison, ReportReason, Tokens, UploadUrl, User,
 } from './types'
 
 /** Error thrown for any non-2xx response, carrying the API's {code, message, fieldErrors}. */
@@ -94,8 +94,9 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
     }
     throw new ApiRequestError(res.status, code, message, fieldErrors)
   }
-  if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  // 202/204 (and any empty body) carry no JSON
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 const enc = encodeURIComponent
@@ -130,6 +131,20 @@ export const api = {
   login: (email: string, password: string) => request<Tokens>('POST', '/auth/login', { email, password }),
   logout: (refreshToken: string) => request<void>('POST', '/auth/logout', { refreshToken }),
   me: () => request<User>('GET', '/users/me'),
+  updatePreferences: (emailAlerts: boolean) => request<User>('PATCH', '/users/me', { emailAlerts }),
+  verifyEmail: (token: string) => request<Tokens>('POST', '/auth/verify-email', { token }),
+  resendVerification: (email: string) => request<void>('POST', '/auth/resend-verification', { email }),
+  forgotPassword: (email: string) => request<void>('POST', '/auth/forgot-password', { email }),
+  resetPassword: (token: string, newPassword: string) =>
+    request<void>('POST', '/auth/reset-password', { token, newPassword }),
+  report: (id: number, reason: ReportReason, details?: string) =>
+    request<void>('POST', `/listings/${id}/report`, { reason, details }),
+  adminReports: () => request<ModerationCase[]>('GET', '/admin/reports'),
+  moderate: (id: number, action: ModerationAction) => request<void>('POST', `/admin/listings/${id}/moderate`, { action }),
+  setReminder: (id: number, days: number | null) =>
+    request<{ matchEmailAt: string | null }>('PUT', `/listings/${id}/match-reminder`, { days }),
+  priceCompareListing: (id: number) => request<PriceComparison>('GET', `/listings/${id}/price-compare`),
+  priceCompare: (q: string) => request<PriceComparison>('GET', `/price-compare?q=${encodeURIComponent(q)}`),
 
   categories: () => request<Category[]>('GET', '/categories'),
   searchListings: (p: SearchParams) => {
@@ -149,6 +164,7 @@ export const api = {
   approveClaim: (id: number, claimId: number) => request<Claim>('POST', `/listings/${id}/claims/${claimId}/approve`),
   rejectClaim: (id: number, claimId: number) => request<Claim>('POST', `/listings/${id}/claims/${claimId}/reject`),
   getClaim: (id: number) => request<Claim>('GET', `/listings/${id}/claim`),
+  withdrawClaim: (id: number) => request<Claim>('DELETE', `/listings/${id}/claim`),
   matches: (id: number) => request<Match[]>('GET', `/listings/${id}/matches`),
 
   uploadUrl: (id: number, contentType: string, contentLength: number) =>

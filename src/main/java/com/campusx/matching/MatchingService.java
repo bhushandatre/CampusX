@@ -17,6 +17,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import com.campusx.listing.ListingCache;
+import com.campusx.mail.Emails;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.annotation.Scheduled;
+import java.time.Clock;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.time.Duration;
+import java.time.Instant;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
@@ -51,9 +60,23 @@ public class MatchingService {
     private final ListingMapper mapper;
     private final ImageService imageService;
 
-    public MatchingService(ListingRepository listingRepository, ListingMatchRepository matchRepository,
+    static final int EMAIL_THRESHOLD = 95;
+
+    private final Emails emails;
+    private final ApplicationEventPublisher events;
+    private final ListingCache cache;
+    private final Clock clock;
+    private final TransactionTemplate tx;
+
+    public MatchingService(TransactionTemplate tx, Emails emails, ApplicationEventPublisher events, ListingCache cache, Clock clock,
+                           ListingRepository listingRepository, ListingMatchRepository matchRepository,
                            MatchScorer scorer, NotificationService notificationService, ListingMapper mapper,
                            ImageService imageService) {
+        this.tx = tx;
+        this.emails = emails;
+        this.events = events;
+        this.cache = cache;
+        this.clock = clock;
         this.listingRepository = listingRepository;
         this.matchRepository = matchRepository;
         this.scorer = scorer;
@@ -77,6 +100,7 @@ public class MatchingService {
                 PageRequest.of(0, MAX_CANDIDATES, Sort.by(Sort.Order.desc("createdAt"))));
 
         List<Scored> best = candidates.stream()
+                .filter(c -> !c.isHidden())
                 .map(c -> new Scored(c, scorer.score(listing, c)))
                 .filter(s -> s.result.isMatch())
                 .sorted(Comparator.comparingInt((Scored s) -> s.result.score()).reversed())
@@ -91,6 +115,66 @@ public class MatchingService {
             }
         }
         log.info("Listing {} ({}): {} candidates, {} matches", listing.getId(), listing.getKind(), candidates.size(), best.size());
+    }
+
+    private void emailIfWanted(Listing mine, Listing other, int score) {
+        var owner = mine.getOwner();
+        if (owner.isEmailAlerts() && owner.isEmailVerified() && !owner.isBanned()) {
+            events.publishEvent(emails.strongMatch(owner.getEmail(), owner.getName(), mine.getId(), mine.getTitle(),
+                    other.getTitle(), score));
+        }
+    }
+
+    /** "Email me a match update in N days" on the caller's own open lost/found post; null days cancels it. */
+    @Transactional
+    public Instant setReminder(Long userId, Long listingId, Integer days) {
+        Listing listing = listingRepository.findWithDetailsById(listingId)
+                .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Listing " + listingId + " not found"));
+        if (!listing.isOwnedBy(userId)) {
+            throw ApiException.forbidden("NOT_LISTING_OWNER", "Only the owner can set a reminder");
+        }
+        if (listing.getType() != ListingType.LOST_FOUND || listing.getStatus() != ListingStatus.OPEN) {
+            throw ApiException.badRequest("REMINDER_NOT_ALLOWED", "Reminders are for open lost and found posts");
+        }
+        Instant at = days == null ? null : clock.instant().plus(Duration.ofDays(days));
+        listing.setMatchEmailAt(at);
+        cache.evictAfterCommit(listingId);
+        return at;
+    }
+
+    /**
+     * Runs every minute on ONE instance (ShedLock). Sends each due reminder once: the column is cleared in the
+     * same transaction that writes the email event to the outbox.
+     */
+    @Scheduled(fixedDelayString = "${campusx.matching.reminder-poll:60s}")
+    @SchedulerLock(name = "matchReminders", lockAtMostFor = "5m")
+    public void scheduledReminders() {
+        sendDueReminders();
+    }
+
+    /** Public for tests; runs in its own transaction (TransactionTemplate, since it is also self-invoked). */
+    public int sendDueReminders() {
+        Integer sent = tx.execute(status -> sendDueRemindersInTx());
+        return sent == null ? 0 : sent;
+    }
+
+    private int sendDueRemindersInTx() {
+        List<Listing> due = listingRepository.findDueReminders(clock.instant(), PageRequest.of(0, 100));
+        for (Listing listing : due) {
+            listing.setMatchEmailAt(null);
+            var owner = listing.getOwner();
+            if (listing.getStatus() != ListingStatus.OPEN || listing.isHidden() || !owner.isEmailVerified()
+                    || owner.isBanned()) {
+                continue;
+            }
+            List<MatchResponse> matches = matchesFor(owner.getId(), listing.getId());
+            List<String> lines = matches.stream()
+                    .map(m -> "  - " + m.listing().title() + " (" + m.score() + "% match)").toList();
+            events.publishEvent(emails.matchDigest(owner.getEmail(), owner.getName(), listing.getId(),
+                    listing.getTitle(), lines));
+            cache.evictAfterCommit(listing.getId());
+        }
+        return due.size();
     }
 
     /** Possible matches for one of the caller's own lost/found listings, best first. */
@@ -133,6 +217,11 @@ public class MatchingService {
     }
 
     private void alert(ListingCreatedEvent event, Listing newListing, Listing existing, int score) {
+        if (score >= EMAIL_THRESHOLD) {
+            // Email only near-certain matches, so inboxes are not flooded; everything else is an in-app alert.
+            emailIfWanted(existing, newListing, score);
+            emailIfWanted(newListing, existing, score);
+        }
         boolean newIsLost = newListing.getKind() == LostFoundKind.LOST;
         // Owner of the older post: someone just posted the other half.
         notificationService.onPossibleMatch(existing.getOwner().getId(), existing.getId(), event,

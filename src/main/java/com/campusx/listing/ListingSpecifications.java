@@ -24,6 +24,7 @@ public final class ListingSpecifications {
 
     public static Specification<Listing> from(ListingSearchCriteria c) {
         List<Specification<Listing>> parts = new ArrayList<>();
+        parts.add((root, query, cb) -> cb.isFalse(root.get("hidden")));   // moderated posts never show up
         if (c.type() != null) {
             parts.add((root, query, cb) -> cb.equal(root.get("type"), c.type()));
         }

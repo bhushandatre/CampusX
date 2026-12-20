@@ -1,5 +1,6 @@
 # One-command local stack:  docker compose up -d --build
 # Web app: http://localhost:3000   API + Swagger: http://localhost:8080/swagger-ui.html
+# Emails (test inbox): http://localhost:8025   Grafana: http://localhost:3001 (admin/admin)   Prometheus: :9090
 # Infrastructure only (run the app from your IDE / mvn spring-boot:run):
 #   docker compose up -d mysql redis kafka dynamodb localstack
 services:
@@ -26,6 +27,11 @@ services:
       S3_ENDPOINT: http://localstack:4566
       S3_PUBLIC_ENDPOINT: http://localhost:4566   # pre-signed URLs must be reachable from your browser
       CAMPUS_EMAIL_DOMAIN: ${CAMPUS_EMAIL_DOMAIN:-campus.edu}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      APP_URL: http://localhost:3000
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@campus.edu}
+      SERPAPI_KEY: ${SERPAPI_KEY:-}
       JAVA_OPTS: "-Xmx384m -XX:+ExitOnOutOfMemoryError"
     depends_on:
       mysql:
@@ -38,6 +44,8 @@ services:
         condition: service_started
       localstack:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   mysql:
     image: mysql:8.4
@@ -126,6 +134,35 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+
+  # Catches every email the app sends; read them at http://localhost:8025. Nothing leaves your machine.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  prometheus:
+    image: prom/prometheus:latest
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
 
 volumes:
   mysql-data:

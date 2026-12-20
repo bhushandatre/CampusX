@@ -38,6 +38,8 @@ public class KafkaConfig {
                 topic(Topics.LISTING_CLAIMED, partitions),
                 topic(Topics.MESSAGE_SENT, partitions),
                 topic(Topics.CLAIM_UPDATED, partitions),
+                topic(Topics.EMAIL_REQUESTED, partitions),
+                topic(Topics.EMAIL_REQUESTED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.CLAIM_UPDATED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.LISTING_CREATED + Topics.DLT_SUFFIX, partitions),
                 topic(Topics.LISTING_CLAIMED + Topics.DLT_SUFFIX, partitions),

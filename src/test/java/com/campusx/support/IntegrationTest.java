@@ -1,6 +1,7 @@
 package com.campusx.support;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -36,6 +37,12 @@ public abstract class IntegrationTest {
     @Autowired
     protected JsonMapper jsonMapper;
 
+    @Autowired
+    protected JdbcTemplate jdbc;
+
+    @Autowired
+    protected RecordingMailSender mail;
+
     protected String json(Object body) {
         return jsonMapper.writeValueAsString(body);
     }
@@ -54,6 +61,8 @@ public abstract class IntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("email", email, "password", "password123", "name", "Test User"))))
                 .andExpect(status().isCreated());
+        // Skip the emailed link for ordinary tests; AccountFlowTest covers the real verification flow.
+        jdbc.update("UPDATE users SET email_verified = TRUE WHERE email = ?", email);
         MvcResult login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("email", email, "password", "password123"))))
                 .andExpect(status().isOk())

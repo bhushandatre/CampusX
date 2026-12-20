@@ -1,6 +1,9 @@
 package com.campusx.auth;
 
+import com.campusx.auth.dto.EmailRequest;
 import com.campusx.auth.dto.LoginRequest;
+import com.campusx.auth.dto.ResetPasswordRequest;
+import com.campusx.auth.dto.TokenRequest;
 import com.campusx.auth.dto.RefreshRequest;
 import com.campusx.auth.dto.RegisterRequest;
 import com.campusx.auth.dto.TokenResponse;
@@ -23,15 +26,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final AccountService accountService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AccountService accountService) {
         this.authService = authService;
+        this.accountService = accountService;
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse register(@Valid @RequestBody RegisterRequest request) {
-        return authService.register(request);
+        return accountService.register(request);
     }
 
     @PostMapping("/login")
@@ -42,6 +47,32 @@ public class AuthController {
     @PostMapping("/refresh")
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return authService.refresh(request.refreshToken());
+    }
+
+    /** Opens the emailed link: verifies the address and logs in. */
+    @PostMapping("/verify-email")
+    public TokenResponse verifyEmail(@Valid @RequestBody TokenRequest request) {
+        return accountService.verifyEmail(request.token());
+    }
+
+    /** Always 202, whether or not the email exists (no account probing). */
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void resendVerification(@Valid @RequestBody EmailRequest request) {
+        accountService.resendVerification(request.email());
+    }
+
+    /** Always 202, whether or not the email exists (no account probing). */
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void forgotPassword(@Valid @RequestBody EmailRequest request) {
+        accountService.forgotPassword(request.email());
+    }
+
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        accountService.resetPassword(request.token(), request.newPassword());
     }
 
     @PostMapping("/logout")

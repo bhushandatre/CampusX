@@ -313,3 +313,33 @@ guarantees one winner. Alerts go through a new `claim.updated` topic (REQUESTED 
 1. How do you allow many requests but only one approval per listing in MySQL? (No partial indexes: a generated column that is NULL unless APPROVED, with a UNIQUE index; NULLs never collide. In PostgreSQL: `CREATE UNIQUE INDEX ... WHERE status = 'APPROVED'`.)
 2. What if the finder taps Approve on two requests from two tabs? (Both bump the listing version; the second UPDATE matches 0 rows, optimistic lock failure, 409; the unique index is the backstop.)
 3. Why model claims as a state machine (PENDING, APPROVED, REJECTED)? (Explicit legal transitions, an audit trail with decided_at, and simple rules like "only PENDING can be decided".)
+
+---
+
+## Extra: launch-ready batch
+
+**What and why.** Everything a real campus launch needs, each with a backend pattern worth explaining:
+
+| Feature | Pattern |
+|---|---|
+| No lost events | Transactional outbox + polling relay with `FOR UPDATE SKIP LOCKED` (V4) |
+| Email verification, forgot password | Hashed single-use tokens (V5), emails as outbox events, no account probing (always 202) |
+| Report + moderation | Unique report per person, auto-hide at 3, ADMIN-only `/api/v1/admin/**`, ban revokes sessions (V6) |
+| Withdraw claim, auto-close after 30 days | Claim state machine (CANCELLED), ShedLock-guarded nightly job |
+| Email only for 95%+ matches, "email me in N days" | Threshold in the matcher, per-listing `match_email_at` (V7) + scheduled job |
+| Instant chat | WebSocket + broadcast Kafka consumer group per instance |
+| Metrics | Micrometer, Prometheus, provisioned Grafana dashboard |
+| Compare prices online | Provider interface, Redis cache, per-user rate limit, timeouts and graceful fallback |
+
+**Run:**
+```bash
+docker compose up -d --build
+open http://localhost:8025   # Mailpit: verification and reset emails
+open http://localhost:3001   # Grafana: CampusX overview
+./mvnw test -Dtest='AccountFlowTest,ModerationApiTest,LifecycleJobsTest,RealtimeChatTest,PriceCompareTest'
+```
+
+**Interview questions**
+1. What problem does the transactional outbox solve, and what delivery guarantee do you get? (Dual write between DB and Kafka; at-least-once, so consumers must be idempotent.)
+2. How do you run a scheduled job exactly once with 3 app instances? (ShedLock row lock, or SKIP LOCKED work sharing; explain lockAtMostFor and clock skew.)
+3. How do you push a chat message to a user connected to a different server? (Broadcast consumer group per instance, or Redis pub/sub, or a connection gateway; each instance only writes to the sockets it owns.)

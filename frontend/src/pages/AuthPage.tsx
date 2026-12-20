@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { CheckInbox } from './AccountPages'
 import { api, ApiRequestError } from '../api'
 import { useAuth } from '../auth'
 import { Button, ErrorBox, Field, Input } from '../components/ui'
@@ -15,6 +16,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [error, setError] = useState<unknown>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [inboxFor, setInboxFor] = useState<string | null>(null)
 
   if (user) return <Navigate to={(location.state as { from?: string })?.from ?? '/'} replace />
 
@@ -24,9 +26,17 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setError(null)
     setFieldErrors({})
     try {
-      if (mode === 'register') await api.register(email, password, name)
+      if (mode === 'register') {
+        await api.register(email, password, name)
+        setInboxFor(email)   // new accounts verify their email first
+        return
+      }
       await login(email, password)
     } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'EMAIL_NOT_VERIFIED') {
+        setInboxFor(email)
+        return
+      }
       setError(err)
       if (err instanceof ApiRequestError && err.fieldErrors) setFieldErrors(err.fieldErrors)
     } finally {
@@ -64,6 +74,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <p className="mt-1 text-sm text-muted">
             {isLogin ? 'Sign in with your campus email.' : 'Use your campus email address to sign up.'}
           </p>
+          {inboxFor ? <div className="mt-6"><CheckInbox email={inboxFor} /></div> : (
           <form onSubmit={submit} className="mt-6 space-y-4">
             {!isLogin && (
               <Field label="Full name" error={fieldErrors.name}>
@@ -78,11 +89,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 8} />
             </Field>
             {!Object.keys(fieldErrors).length && <ErrorBox error={error} />}
+            {isLogin && <Link to="/forgot-password" className="block text-right text-sm font-semibold text-brand">Forgot password?</Link>}
             <Button type="submit" loading={busy} className="w-full">{isLogin ? 'Sign in' : 'Create account'}</Button>
           </form>
+          )}
           <p className="mt-6 text-center text-sm text-muted">
             {isLogin ? 'New here? ' : 'Already have an account? '}
-            <button type="button" className="font-semibold text-brand" onClick={() => navigate(isLogin ? '/register' : '/login')}>
+            <button type="button" className="font-semibold text-brand" onClick={() => { setInboxFor(null); navigate(isLogin ? '/register' : '/login') }}>
               {isLogin ? 'Create an account' : 'Sign in'}
             </button>
           </p>

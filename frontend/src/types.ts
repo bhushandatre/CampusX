@@ -24,6 +24,7 @@ export interface User {
   name: string
   role: 'USER' | 'ADMIN'
   createdAt: string
+  emailAlerts: boolean
 }
 
 export interface Category {
@@ -50,6 +51,10 @@ export interface Listing {
   version: number
   createdAt: string
   updatedAt: string
+  /** Hidden by moderation; only the owner and moderators still see it. */
+  hidden: boolean
+  /** When the owner will be emailed a match update (null = no reminder). */
+  matchEmailAt: string | null
   imageUrls: string[]
 }
 
@@ -99,7 +104,7 @@ export interface Conversation {
 }
 
 export type NotificationType = 'LISTING_CLAIMED' | 'LISTING_RESERVED' | 'NEW_MESSAGE' | 'POSSIBLE_MATCH'
-  | 'CLAIM_REQUESTED' | 'CLAIM_APPROVED' | 'CLAIM_REJECTED'
+  | 'CLAIM_REQUESTED' | 'CLAIM_APPROVED' | 'CLAIM_REJECTED' | 'LISTING_EXPIRED'
 
 /** A post of the opposite kind that probably describes the same item (GET /listings/{id}/matches). */
 export interface Match {
@@ -122,4 +127,39 @@ export interface UploadUrl {
   position: number
   expiresAt: string
   requiredHeaders: Record<string, string>
+}
+
+export interface Offer {
+  store: string | null
+  title: string | null
+  price: number
+  url: string
+  thumbnail: string | null
+}
+
+export interface PriceComparison {
+  query: string
+  campusPrice: number | null
+  offers: Offer[]
+  cheapestOnline: Offer | null
+  /** Cheapest online price minus campus price: positive means the campus deal is cheaper. */
+  savings: number | null
+  storeLinks: { store: string; url: string }[]
+  livePrices: boolean
+  fetchedAt: string
+}
+
+export type ReportReason = 'SCAM' | 'FAKE' | 'OFFENSIVE' | 'PROHIBITED' | 'OTHER'
+export type ModerationAction = 'DISMISS' | 'REMOVE' | 'BAN_OWNER'
+
+export interface ModerationCase {
+  listingId: number
+  title: string
+  description: string
+  listingStatus: ListingStatus
+  hidden: boolean
+  ownerId: number
+  ownerName: string
+  ownerBanned: boolean
+  reports: { reportId: number; reporterName: string; reason: ReportReason; details: string | null; createdAt: string }[]
 }

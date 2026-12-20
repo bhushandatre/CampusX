@@ -7,7 +7,7 @@ import { PageHeader } from '../components/Layout'
 import { EmptyState, ErrorBox, PageSpinner } from '../components/ui'
 
 const icon: Record<Notification['type'], string> = { LISTING_CLAIMED: '🙌', LISTING_RESERVED: '🤝', NEW_MESSAGE: '💬', POSSIBLE_MATCH: '🔎',
-  CLAIM_REQUESTED: '🙋', CLAIM_APPROVED: '✅', CLAIM_REJECTED: '✖️' }
+  CLAIM_REQUESTED: '🙋', CLAIM_APPROVED: '✅', CLAIM_REJECTED: '✖️', LISTING_EXPIRED: '⏰' }
 
 export function AlertsPage() {
   const navigate = useNavigate()

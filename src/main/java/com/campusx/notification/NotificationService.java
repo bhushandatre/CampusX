@@ -42,6 +42,12 @@ public class NotificationService {
         }
     }
 
+    /** Key "expired-{listingId}": a listing expires once, so a re-run of the job cannot notify twice. */
+    public void onListingExpired(Long ownerId, Long listingId, String title, Instant at) {
+        store(ownerId, at, "expired-" + listingId, NotificationType.LISTING_EXPIRED, listingId,
+                "Your post was closed after 30 days: " + title + ". Post it again if you still need it.");
+    }
+
     public void onMessageSent(MessageSentEvent e) {
         store(e.recipientId(), e.occurredAt(), e.eventId(), NotificationType.NEW_MESSAGE, e.listingId(),
                 "New message: " + e.preview());

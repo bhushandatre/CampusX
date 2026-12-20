@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,6 +40,12 @@ public class ClaimController {
     @GetMapping("/api/v1/listings/{id}/claim")
     public ClaimResponse get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return claimService.get(user.id(), id);
+    }
+
+    /** Withdraw my pending claim request. */
+    @DeleteMapping("/api/v1/listings/{id}/claim")
+    public ClaimResponse withdraw(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return claimService.withdraw(user.id(), id);
     }
 
     /** Owner only: every request with its answer, newest first. */

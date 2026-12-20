@@ -52,6 +52,10 @@ export function FeedPage() {
             className="h-full flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted/70"
           />
         </label>
+        <Link to={q.trim() ? `/compare?q=${encodeURIComponent(q.trim())}` : '/compare'}
+          className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/15">
+          💸 Compare prices online
+        </Link>
       </div>
 
       <div className="sticky top-0 z-10 space-y-2.5 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur">

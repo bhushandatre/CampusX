@@ -6,6 +6,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +26,13 @@ public interface ListingRepository extends JpaRepository<Listing, Long>, JpaSpec
 
     @EntityGraph(attributePaths = {"owner", "category"})
     Optional<Listing> findWithDetailsById(Long id);
+
+    @EntityGraph(attributePaths = {"owner"})
+    @Query("select l from Listing l where l.matchEmailAt is not null and l.matchEmailAt <= :now order by l.matchEmailAt")
+    List<Listing> findDueReminders(@Param("now") java.time.Instant now, Pageable pageable);
+
+    @Query("select l.id from Listing l where l.status = com.campusx.listing.ListingStatus.OPEN and l.createdAt < :cutoff")
+    List<Long> findOpenCreatedBefore(@Param("cutoff") java.time.Instant cutoff, Pageable pageable);
 
     /** Matcher candidates; served by index (type, kind, status, created_at) from V2. */
     @EntityGraph(attributePaths = {"owner", "category"})

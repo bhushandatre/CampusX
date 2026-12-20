@@ -39,6 +39,16 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
+
+    @Column(nullable = false)
+    private boolean banned;
+
+    /** Opt-out for match emails (95%+ matches and the user's own reminder timers). */
+    @Column(name = "email_alerts", nullable = false)
+    private boolean emailAlerts = true;
+
     protected User() {
     }
 
@@ -48,6 +58,42 @@ public class User {
         this.name = name;
         this.role = role;
         this.createdAt = Instant.now();
+    }
+
+    public void markEmailVerified() {
+        this.emailVerified = true;
+    }
+
+    public void changePassword(String newHash) {
+        this.passwordHash = newHash;
+    }
+
+    public void ban() {
+        this.banned = true;
+    }
+
+    public void unban() {
+        this.banned = false;
+    }
+
+    public void promoteToAdmin() {
+        this.role = Role.ADMIN;
+    }
+
+    public void setEmailAlerts(boolean emailAlerts) {
+        this.emailAlerts = emailAlerts;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    public boolean isBanned() {
+        return banned;
+    }
+
+    public boolean isEmailAlerts() {
+        return emailAlerts;
     }
 
     public Long getId() {

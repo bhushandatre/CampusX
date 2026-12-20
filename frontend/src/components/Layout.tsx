@@ -1,11 +1,13 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
+import { useRealtime } from '../realtime'
 import { BellIcon, ChatIcon, HomeIcon, PlusIcon, UserIcon } from './icons'
 
 /** App shell: content area plus a bottom tab bar on phones, a side rail on wide screens. */
 export function Layout() {
   const { pathname } = useLocation()
+  useRealtime(true)
   const { data } = useQuery({
     queryKey: ['notifications'],
     queryFn: api.notifications,

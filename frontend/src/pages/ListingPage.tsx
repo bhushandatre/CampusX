@@ -7,7 +7,8 @@ import { formatPrice, timeAgo } from '../format'
 import { PageHeader } from '../components/Layout'
 import { Placeholder } from '../components/Placeholder'
 import { Avatar, Button, ErrorBox, PageSpinner, StatusBadge, TextArea, TypeBadge } from '../components/ui'
-import type { Claim, Listing, Match } from '../types'
+import type { Claim, Listing, Match, ReportReason } from '../types'
+import { PriceCompareResult } from '../components/PriceCompare'
 import { BackIcon, ChatIcon, PinIcon } from '../components/icons'
 import { PhotoUploader } from '../components/PhotoUploader'
 
@@ -20,6 +21,7 @@ export function ListingPage() {
   const [confirmClose, setConfirmClose] = useState(false)
   const [asking, setAsking] = useState(false)
   const [answer, setAnswer] = useState('')
+  const [comparing, setComparing] = useState(false)
 
   const listing = useQuery({ queryKey: ['listing', id], queryFn: () => api.listing(id) })
   const l = listing.data
@@ -49,6 +51,14 @@ export function ListingPage() {
     refetchInterval: 30_000,
   })
 
+  const prices = useQuery({
+    queryKey: ['prices', 'listing', id],
+    queryFn: () => api.priceCompareListing(id),
+    enabled: comparing,
+    staleTime: 600_000,
+  })
+  const withdraw = useMutation({ mutationFn: () => api.withdrawClaim(id), onSuccess: () => claim.refetch() })
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['listing', id] })
     queryClient.invalidateQueries({ queryKey: ['listings'] })
@@ -69,7 +79,7 @@ export function ListingPage() {
 
   const back = <button onClick={() => navigate(-1)} className="-ml-2 rounded-lg p-2 hover:bg-line/50" aria-label="Back"><BackIcon /></button>
   const claimedByMe = claim.data?.claimantId === me.id && claim.data?.status === 'APPROVED'
-  const myRequest = !isOwner && claim.data?.claimantId === me.id ? claim.data : undefined
+  const myRequest = !isOwner && claim.data?.claimantId === me.id && claim.data.status !== 'CANCELLED' ? claim.data : undefined
   const otherForChat = isOwner ? claim.data?.claimantId : l.ownerId
   const chatTarget = otherForChat ? `/chat/${encodeURIComponent(conversationIdFor(l.id, me.id, otherForChat))}` : null
   const actionLabel = l.type === 'SALE' ? 'Reserve this item' : 'This is mine, claim it'
@@ -111,7 +121,31 @@ export function ListingPage() {
             </div>
           </div>
 
+          {l.hidden && (
+            <div className="rounded-2xl border border-lost/30 bg-lost-soft p-3.5 text-sm text-lost">
+              <p className="font-semibold">Hidden by moderation</p>
+              <p className="mt-0.5 text-ink/75">Several people reported this post. Only you and moderators can see it until a moderator reviews it.</p>
+            </div>
+          )}
+
           <p className="whitespace-pre-line leading-relaxed text-ink/90">{l.description}</p>
+
+          {l.type === 'SALE' && (
+            <section className="rounded-2xl border border-line bg-card p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">💸 Compare online</h3>
+                  <p className="text-sm text-muted">Is {formatPrice(l.price)} a good deal?</p>
+                </div>
+                {!comparing && <Button variant="outline" onClick={() => setComparing(true)}>Check prices</Button>}
+              </div>
+              {comparing && (
+                <div className="mt-3">
+                  {prices.isPending ? <PageSpinner /> : prices.isError ? <ErrorBox error={prices.error} /> : <PriceCompareResult data={prices.data} />}
+                </div>
+              )}
+            </section>
+          )}
 
           <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3">
             <Avatar name={l.ownerName} />
@@ -141,7 +175,7 @@ export function ListingPage() {
           )}
 
           {isOwner && l.type === 'LOST_FOUND' && l.status !== 'CLOSED' && matches.data && (
-            <PossibleMatches matches={matches.data} mineIsLost={l.kind === 'LOST'} />
+            <PossibleMatches matches={matches.data} listing={l} onChanged={refresh} />
           )}
 
           {isOwner && l.kind === 'FOUND' && requests.data && (
@@ -155,6 +189,7 @@ export function ListingPage() {
               <p className="font-semibold">⏳ Claim request sent</p>
               <p className="mt-0.5 text-sm text-ink/70">The finder will check your answer and approve it. We'll alert you.</p>
               {myRequest.answer && <p className="mt-2 rounded-xl bg-paper px-3 py-2 text-sm">Your answer: “{myRequest.answer}”</p>}
+              <Button variant="ghost" className="mt-2 -ml-2" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>Withdraw request</Button>
             </div>
           )}
           {myRequest?.status === 'REJECTED' && (
@@ -163,6 +198,8 @@ export function ListingPage() {
               <p className="mt-0.5 text-sm text-ink/70">If you think this is a mistake, message the finder.</p>
             </div>
           )}
+
+          {!isOwner && <ReportPost listingId={l.id} />}
 
           <ErrorBox error={claimMutation.error instanceof ApiRequestError && claimMutation.error.status === 409
             ? new Error('Someone else got there first. This item is no longer available.') : claimMutation.error} />
@@ -215,7 +252,72 @@ export function ListingPage() {
   )
 }
 
-function PossibleMatches({ matches, mineIsLost }: { matches: Match[]; mineIsLost: boolean }) {
+const reasons: [ReportReason, string][] = [
+  ['SCAM', 'Scam or asking for money'], ['FAKE', 'Fake or misleading'], ['OFFENSIVE', 'Offensive'],
+  ['PROHIBITED', 'Not allowed on campus'], ['OTHER', 'Something else'],
+]
+
+function ReportPost({ listingId }: { listingId: number }) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState<ReportReason>('SCAM')
+  const [details, setDetails] = useState('')
+  const report = useMutation({ mutationFn: () => api.report(listingId, reason, details.trim() || undefined) })
+
+  if (report.isSuccess) return <p className="text-sm text-muted">Thanks. A moderator will review this post.</p>
+  if (!open) {
+    return <button className="text-sm text-muted underline-offset-2 hover:underline" onClick={() => setOpen(true)}>🚩 Report this post</button>
+  }
+  return (
+    <form className="space-y-2.5 rounded-2xl border border-line bg-card p-3.5" onSubmit={(e) => { e.preventDefault(); report.mutate() }}>
+      <p className="font-semibold">What's wrong with this post?</p>
+      <div className="space-y-1.5">
+        {reasons.map(([value, label]) => (
+          <label key={value} className="flex items-center gap-2 text-sm">
+            <input type="radio" name="reason" checked={reason === value} onChange={() => setReason(value)} className="accent-[#0f3d3e]" />
+            {label}
+          </label>
+        ))}
+      </div>
+      <TextArea value={details} onChange={(e) => setDetails(e.target.value)} rows={2} maxLength={500} placeholder="Details (optional)" />
+      <ErrorBox error={report.error instanceof ApiRequestError && report.error.code === 'ALREADY_REPORTED'
+        ? new Error('You already reported this post.') : report.error} />
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" className="flex-1" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button type="submit" variant="danger" className="flex-1" loading={report.isPending}>Report</Button>
+      </div>
+    </form>
+  )
+}
+
+function ReminderControl({ listing, onChanged }: { listing: Listing; onChanged: () => void }) {
+  const set = useMutation({ mutationFn: (days: number | null) => api.setReminder(listing.id, days), onSuccess: onChanged })
+  if (listing.status !== 'OPEN') return null
+  return (
+    <div className="mt-3 rounded-xl bg-paper p-3 text-sm">
+      {listing.matchEmailAt ? (
+        <div className="flex items-center justify-between gap-2">
+          <span>📧 We'll email you a match update on <b>{new Date(listing.matchEmailAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</b>.</span>
+          <Button variant="ghost" disabled={set.isPending} onClick={() => set.mutate(null)}>Cancel</Button>
+        </div>
+      ) : (
+        <>
+          <p className="font-medium">📧 Email me a match update in</p>
+          <div className="mt-2 flex gap-2">
+            {[1, 3, 7].map((d) => (
+              <Button key={d} variant="outline" className="flex-1" disabled={set.isPending} onClick={() => set.mutate(d)}>
+                {d} {d === 1 ? 'day' : 'days'}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+      <ErrorBox error={set.error} />
+    </div>
+  )
+}
+
+function PossibleMatches({ matches, listing, onChanged }: { matches: Match[]; listing: Listing; onChanged: () => void }) {
+  const mineIsLost = listing.kind === 'LOST'
   return (
     <section className="rounded-2xl border border-line bg-card p-3.5">
       <h3 className="font-semibold">🔎 Possible matches</h3>
@@ -253,6 +355,7 @@ function PossibleMatches({ matches, mineIsLost }: { matches: Match[]; mineIsLost
           </ul>
         </>
       )}
+      <ReminderControl listing={listing} onChanged={onChanged} />
     </section>
   )
 }

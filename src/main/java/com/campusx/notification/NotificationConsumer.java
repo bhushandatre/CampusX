@@ -49,7 +49,8 @@ public class NotificationConsumer {
 
     /** Dead letters are only logged; an operator can replay them to the main topic after a fix. */
     @KafkaListener(topics = {Topics.LISTING_CREATED + Topics.DLT_SUFFIX, Topics.LISTING_CLAIMED + Topics.DLT_SUFFIX,
-            Topics.MESSAGE_SENT + Topics.DLT_SUFFIX, Topics.CLAIM_UPDATED + Topics.DLT_SUFFIX},
+            Topics.MESSAGE_SENT + Topics.DLT_SUFFIX, Topics.CLAIM_UPDATED + Topics.DLT_SUFFIX,
+            Topics.EMAIL_REQUESTED + Topics.DLT_SUFFIX},
             groupId = "campusx-dlt-logger")
     public void onDeadLetter(ConsumerRecord<String, String> record) {
         log.error("DEAD LETTER topic={} key={} value={}", record.topic(), record.key(), record.value());

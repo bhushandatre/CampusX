@@ -12,6 +12,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -94,6 +95,16 @@ class ClaimVerificationApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.code").value("CLAIM_NOT_PENDING"));
         mockMvc.perform(post("/api/v1/listings/" + found + "/claims/999999/approve").header("Authorization", finder))
                 .andExpect(status().isNotFound());
+
+        // Withdraw a pending request, then ask again
+        String third = tokenOfNewUser();
+        claim(third, found, "mine").andExpect(status().isCreated());
+        mockMvc.perform(delete("/api/v1/listings/" + found + "/claim").header("Authorization", third))
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        mockMvc.perform(get("/api/v1/listings/" + found + "/claims").header("Authorization", finder))
+                .andExpect(jsonPath("$.length()").value(1));
+        claim(third, found, "mine, really").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"));
 
         long lost = createListing(finder, "LOST", "ignored for lost posts");
         mockMvc.perform(get("/api/v1/listings/" + lost).header("Authorization", other))

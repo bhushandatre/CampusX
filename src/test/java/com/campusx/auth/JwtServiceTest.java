@@ -19,7 +19,8 @@ class JwtServiceTest {
     private static final String SECRET = "dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQ=";
     private static final Instant T0 = Instant.parse("2027-01-20T10:00:00Z");
 
-    private final AuthProperties props = new AuthProperties("campus.edu", SECRET, Duration.ofMinutes(15), Duration.ofDays(7));
+    private final AuthProperties props = new AuthProperties("campus.edu", SECRET, Duration.ofMinutes(15), Duration.ofDays(7),
+                false, java.util.List.of(), Duration.ofDays(1), Duration.ofMinutes(30));
 
     private User user() {
         User user = new User("a@campus.edu", "hash", "A", Role.USER);
@@ -61,7 +62,8 @@ class JwtServiceTest {
 
     @Test
     void missingSecretFailsFast() {
-        AuthProperties noSecret = new AuthProperties("campus.edu", "", Duration.ofMinutes(15), Duration.ofDays(7));
+        AuthProperties noSecret = new AuthProperties("campus.edu", "", Duration.ofMinutes(15), Duration.ofDays(7),
+                false, java.util.List.of(), Duration.ofDays(1), Duration.ofMinutes(30));
         assertThatThrownBy(() -> new JwtService(noSecret, Clock.systemUTC()))
                 .isInstanceOf(IllegalStateException.class);
     }

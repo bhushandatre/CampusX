@@ -39,7 +39,8 @@ class AuthServiceTest {
         encoder = mock(PasswordEncoder.class);
         AuthProperties props = new AuthProperties("campus.edu",
                 "dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQ=",
-                Duration.ofMinutes(15), Duration.ofDays(7));
+                Duration.ofMinutes(15), Duration.ofDays(7),
+                false, java.util.List.of(), Duration.ofDays(1), Duration.ofMinutes(30));
         Clock clock = Clock.fixed(Instant.parse("2027-01-20T10:00:00Z"), ZoneOffset.UTC);
         service = new AuthService(users, refreshTokens, encoder, new JwtService(props, clock), props, clock);
     }

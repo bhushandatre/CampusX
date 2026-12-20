@@ -32,7 +32,7 @@ export function ChatPage() {
     queryFn: ({ pageParam }) => api.messages(conversationId, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
-    refetchInterval: 3000,
+    refetchInterval: 20_000,   // fallback only: new messages arrive over the WebSocket (useRealtime)
   })
   // API pages are newest-first; show oldest at the top.
   const items = (messages.data?.pages.flatMap((p) => p.items) ?? []).slice().reverse()

@@ -100,12 +100,18 @@ public class ClaimService {
             throw ApiException.badRequest("ANSWER_REQUIRED",
                     "Answer the finder's question so they can check the item is yours");
         }
-        if (claimRepository.existsByListingIdAndClaimantId(listing.getId(), claimant.getId())) {
+        Claim existing = claimRepository.findByListingIdAndClaimantId(listing.getId(), claimant.getId()).orElse(null);
+        if (existing != null && existing.getStatus() != ClaimStatus.CANCELLED) {
             throw alreadyRequested();
         }
         Claim claim;
         try {
-            claim = claimRepository.saveAndFlush(Claim.request(listing, claimant, trimmed));
+            if (existing != null) {
+                existing.reopen(trimmed);   // asked, withdrew, now asking again
+                claim = claimRepository.saveAndFlush(existing);
+            } else {
+                claim = claimRepository.saveAndFlush(Claim.request(listing, claimant, trimmed));
+            }
         } catch (DataIntegrityViolationException ex) {
             throw alreadyRequested();   // double tap: two requests from the same person at once
         }
@@ -144,6 +150,16 @@ public class ClaimService {
         return ClaimResponse.of(claim);
     }
 
+    /** The claimant withdraws their pending request. */
+    @Transactional
+    public ClaimResponse withdraw(Long userId, Long listingId) {
+        Claim claim = claimRepository.findByListingIdAndClaimantId(listingId, userId)
+                .orElseThrow(() -> ApiException.notFound("CLAIM_NOT_FOUND", "You have no request on this listing"));
+        claim.cancel();
+        claimRepository.saveAndFlush(claim);
+        return ClaimResponse.of(claim);
+    }
+
     /** Owner: the approved claim (who took it). Anyone else: their own request, so they can see its status. */
     @Transactional(readOnly = true)
     public ClaimResponse get(Long userId, Long listingId) {
@@ -161,7 +177,9 @@ public class ClaimService {
         if (!listing.isOwnedBy(ownerId)) {
             throw notOwner();
         }
-        return claimRepository.findByListingIdOrderByCreatedAtDesc(listingId).stream().map(ClaimResponse::of).toList();
+        return claimRepository.findByListingIdOrderByCreatedAtDesc(listingId).stream()
+                .filter(c -> c.getStatus() != ClaimStatus.CANCELLED)
+                .map(ClaimResponse::of).toList();
     }
 
     private Claim findOwnersClaim(Long ownerId, Long listingId, Long claimId) {

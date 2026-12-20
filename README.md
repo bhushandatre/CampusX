@@ -46,12 +46,16 @@ to Kafka. The notification consumer writes the alert to DynamoDB, so the request
 Prerequisites: Docker, and Java 21 if you want to run the app or tests outside Docker.
 
 ```bash
-docker compose up -d --build          # web + app + MySQL, Redis, Kafka, Kafka UI, DynamoDB Local, LocalStack S3
+docker compose up -d --build          # web + app + MySQL, Redis, Kafka, Kafka UI, DynamoDB Local, LocalStack S3,
+                                      # Mailpit, Prometheus, Grafana
 docker compose ps                     # every service healthy after ~1-2 minutes
 curl localhost:8080/actuator/health   # {"status":"UP", components: db, redis, kafka, dynamodb ...}
 ```
 
-* **Web app: http://localhost:3000** (sign up with any `@campus.edu` email)
+* **Web app: http://localhost:3000** (sign up with any `@campus.edu` email, then open the verification link)
+* Test inbox (every email the app sends): http://localhost:8025
+* Grafana dashboard: http://localhost:3001 (admin/admin), Prometheus: http://localhost:9090
+* Moderator: sign up as `admin@campus.edu` (set `ADMIN_EMAILS` to change), then Profile → Moderation queue
 * Swagger UI: http://localhost:8080/swagger-ui.html (register, login, then **Authorize** with the access token)
 * Kafka UI: http://localhost:8081
 * Default campus domain: `campus.edu` (set `CAMPUS_EMAIL_DOMAIN` in `.env`, see `.env.example`)
@@ -62,7 +66,7 @@ and for the web app `cd frontend && npm install && npm run dev` (http://localhos
 Tests (needs Docker running, Testcontainers starts real MySQL, Redis, Kafka, DynamoDB Local and LocalStack):
 
 ```bash
-./mvnw verify        # 69 tests + coverage gate (service layer >= 70% lines)
+./mvnw verify        # 91 tests + coverage gate (service layer >= 70% lines)
 ```
 
 ## API
@@ -73,6 +77,15 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 | Method | Path | Purpose |
 |---|---|---|
 | POST | /auth/register, /auth/login, /auth/refresh, /auth/logout | Account and tokens (15 min access JWT, 7 day rotating refresh token) |
+| POST | /auth/verify-email, /auth/resend-verification | Email verification link (24 h, single use); login is refused until verified |
+| POST | /auth/forgot-password, /auth/reset-password | Reset link (30 min, single use); always 202 so emails can't be probed; reset logs out every device |
+| PATCH | /users/me | `{"emailAlerts": false}` turns off match emails |
+| POST | /listings/{id}/report | Report a post (one per person); 3 reports hide it until a moderator decides |
+| GET / POST | /admin/reports, /admin/listings/{id}/moderate | ADMIN only: moderation queue; DISMISS, REMOVE or BAN_OWNER |
+| DELETE | /listings/{id}/claim | Withdraw my pending claim request |
+| PUT | /listings/{id}/match-reminder | `{"days": 1-30}` email me a match update later; `null` cancels |
+| GET | /listings/{id}/price-compare, /price-compare?q= | Online prices (SerpApi Google Shopping, cached 6 h) + store links |
+| WS | /ws?token=… | Pushes new chat messages instantly |
 | GET | /users/me | Current profile |
 | POST / GET | /listings | Create (10/hour/user; `kind` LOST or FOUND required for LOST_FOUND) / search: type, kind, categoryId, minPrice, maxPrice, status, q, page, size ≤ 50 |
 | GET / PATCH | /listings/{id} | Detail (cached) / edit own listing with `version` (409 if stale) |
@@ -97,7 +110,13 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 | Double claims | JPA `@Version` optimistic locking, 409 for the loser, `UNIQUE(claims.listing_id)` as backstop. Proven by a 50-thread test: 1 × 201, 49 × 409. For found items the schema allows many requests but only one APPROVED row per listing (unique generated column, MySQL's stand-in for a partial index). | Pessimistic `SELECT ... FOR UPDATE`: better when conflicts are frequent, but holds row locks and queues requests. |
 | Cache | Cache-aside in Redis: `listing:{id}` (10 min), `listings:recent:{type}` (60 s). Evicted **after commit** on edit/close/claim/create. | Write-through: always warm, but writes data that may never be read and is harder to keep correct on rollback. |
 | Rate limiting | Fixed window, atomic `INCR` + `EXPIRE` in one Lua script; in-memory `ConcurrentHashMap` fallback if Redis is down. | Sliding-window log (sorted set) or token bucket: no 2× burst at window edges, more memory/CPU. |
-| Events | Kafka producer `acks=all`, idempotence on, published from `@TransactionalEventListener(AFTER_COMMIT)`. 3 partitions per topic, keyed by listing/conversation for ordering. | Transactional outbox (event row in the same DB transaction + relay) closes the crash-after-commit gap. |
+| Events | **Transactional outbox**: a `BEFORE_COMMIT` listener inserts the event row in the same MySQL transaction; `OutboxRelay` publishes rows (`FOR UPDATE SKIP LOCKED`, safe with many instances) with `acks=all` + idempotence, then marks them sent. No event is lost if the app crashes after commit. | Debezium CDC on the binlog: no polling, but another moving part. Plain after-commit send (the old design) loses events on a crash. |
+| Emails | Also events (`email.requested`): written to the outbox with the change that causes them, sent by a `campusx-mailer` consumer, de-duplicated with Redis `SET NX` on the event id, retried then dead-lettered. Mailpit locally, Amazon SES in production. Only 95%+ matches and user-set reminders are emailed. | Sending SMTP inside the request: slow, and a mail outage would fail sign-ups. |
+| Realtime chat | Raw WebSocket at `/ws` (JWT checked at the handshake). Every instance consumes `message.sent` in its **own** consumer group (broadcast) and pushes to the sockets it holds. Polling stays as a slow fallback. | STOMP + a broker relay, Redis pub/sub, or API Gateway WebSockets. |
+| Scheduled jobs | Auto-close after 30 days (nightly) and match reminders (every minute) use **ShedLock** (row lock in MySQL) so only one instance runs each job. | Quartz cluster mode; Kubernetes CronJobs. |
+| Moderation | Report once per person (unique key); 3 open reports auto-hide a post; moderators dismiss, remove or ban (ban also revokes refresh tokens). | Pre-moderating every post: safer, but slow and needs moderators online. |
+| Price comparison | `PriceProvider` interface; SerpApi Google Shopping (India) when `SERPAPI_KEY` is set, results cached in Redis 6 h, 20 lookups/user/hour, 3 s/8 s timeouts. Store search links always work. | Retailer affiliate APIs (Amazon PA-API, Flipkart) need approved affiliate accounts. |
+| Observability | Micrometer → `/actuator/prometheus` → Prometheus → provisioned Grafana dashboard (RPS, p95, errors, outbox backlog, consumer lag, sockets, emails, moderation). | CloudWatch metrics via the agent (production on EC2 already ships logs there). |
 | Consumer | At-least-once; idempotent because the notification key is derived from the event id (conditional put). 3 attempts, then `<topic>.DLT`. | Exactly-once Kafka transactions: heavier and only covers Kafka-to-Kafka. |
 | Messages / notifications | DynamoDB, keyed for the only read pattern (by conversation, by user, newest first), cursor pagination. A third table `campusx_conversations` (PK userId) serves "my conversations". | MySQL with indexes works at this scale; DynamoDB scales writes without sharding and matches the JD. |
 | Images | Bytes go client ↔ S3 via pre-signed URLs; type and size are part of the signature. Private bucket. | Upload through the API: simpler client, but the server pays memory and bandwidth for every file. |

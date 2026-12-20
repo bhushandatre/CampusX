@@ -11,6 +11,9 @@ import { InboxPage } from './pages/InboxPage'
 import { ChatPage } from './pages/ChatPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/AccountPages'
+import { AdminPage } from './pages/AdminPage'
+import { ComparePage } from './pages/ComparePage'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -26,6 +29,9 @@ export function App() {
       <Routes>
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/verify" element={<VerifyEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route element={<RequireAuth><Layout /></RequireAuth>}>
           <Route index element={<FeedPage />} />
           <Route path="/new" element={<ListingFormPage />} />
@@ -35,6 +41,8 @@ export function App() {
           <Route path="/chat/:id" element={<ChatPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/me" element={<ProfilePage />} />
+          <Route path="/compare" element={<ComparePage />} />
+          <Route path="/admin" element={<AdminPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

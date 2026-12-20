@@ -35,6 +35,18 @@ services:
       CAMPUS_EMAIL_DOMAIN: ${CAMPUS_EMAIL_DOMAIN:-campus.edu}
       AWS_REGION: ${AWS_REGION:-ap-south-1}
       S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+      APP_URL: ${APP_URL:?set APP_URL, e.g. https://campusx.example.com}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # Amazon SES SMTP (see docs/DEPLOY_AWS.md); verification and reset emails need it
+      MAIL_HOST: ${MAIL_HOST:-email-smtp.ap-south-1.amazonaws.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: "true"
+      MAIL_STARTTLS: "true"
+      MAIL_FROM: ${MAIL_FROM:-CampusX <no-reply@example.com>}
+      SERPAPI_KEY: ${SERPAPI_KEY:-}
+      WS_ALLOWED_ORIGINS: ${APP_URL}
       JAVA_OPTS: "-Xmx384m -XX:+ExitOnOutOfMemoryError"
     mem_limit: 640m
     depends_on:
