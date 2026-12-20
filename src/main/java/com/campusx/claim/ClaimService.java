@@ -1,15 +1,19 @@
 package com.campusx.claim;
 
 import com.campusx.common.ApiException;
+import com.campusx.events.ListingClaimedEvent;
 import com.campusx.listing.Listing;
 import com.campusx.listing.ListingCache;
 import com.campusx.listing.ListingRepository;
 import com.campusx.listing.ListingStatus;
 import com.campusx.user.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 /**
  * Claim a found item or reserve a sale item. Two users racing for the same listing:
@@ -31,13 +35,15 @@ public class ClaimService {
     private final ClaimRepository claimRepository;
     private final UserRepository userRepository;
     private final ListingCache cache;
+    private final ApplicationEventPublisher events;
 
     public ClaimService(ListingRepository listingRepository, ClaimRepository claimRepository,
-                        UserRepository userRepository, ListingCache cache) {
+                        UserRepository userRepository, ListingCache cache, ApplicationEventPublisher events) {
         this.listingRepository = listingRepository;
         this.claimRepository = claimRepository;
         this.userRepository = userRepository;
         this.cache = cache;
+        this.events = events;
     }
 
     @Transactional
@@ -55,6 +61,10 @@ public class ClaimService {
             listingRepository.saveAndFlush(listing);   // version check happens here
             Claim claim = claimRepository.saveAndFlush(new Claim(listing, userRepository.getReferenceById(userId)));
             cache.evictAfterCommit(listingId);
+            // Sent to Kafka only if this transaction commits (EventPublisher, AFTER_COMMIT).
+            events.publishEvent(new ListingClaimedEvent(UUID.randomUUID().toString(), listingId,
+                    listing.getOwner().getId(), userId, listing.getType().name(), listing.getTitle(),
+                    claim.getCreatedAt()));
             return new ClaimResponse(claim.getId(), listing.getId(), userId, listing.getStatus(), claim.getCreatedAt());
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException ex) {
             // Another request won the race between our read and our write.

@@ -25,6 +25,21 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       timeout: 2s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all                  # leader waits for all in-sync replicas: no loss if the leader dies
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true # broker drops duplicate retries, so a retry never writes twice
+    consumer:
+      group-id: campusx-notifications
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    admin:
+      fail-fast: false
   threads:
     virtual:
       enabled: true              # Java 21: each request runs on a cheap virtual thread
@@ -61,3 +76,22 @@ campusx:
   cache:
     listing-ttl: 10m
     recent-feed-ttl: 60s
+  kafka:
+    partitions: 3                # per topic; max parallel consumers in one group = partitions
+  aws:
+    region: ${AWS_REGION:ap-south-1}
+    # Local only: endpoint of DynamoDB Local / LocalStack. Empty in production (real AWS endpoints).
+    dynamodb-endpoint: ${DYNAMODB_ENDPOINT:}
+    s3-endpoint: ${S3_ENDPOINT:}
+    # Local only: dummy keys for the emulators. Empty in production: the EC2 IAM role is used instead.
+    access-key: ${AWS_ACCESS_KEY_ID_LOCAL:}
+    secret-key: ${AWS_SECRET_ACCESS_KEY_LOCAL:}
+    create-tables: ${DYNAMODB_CREATE_TABLES:false}
+    messages-table: campusx_messages
+    conversations-table: campusx_conversations
+    notifications-table: campusx_notifications
+    s3-bucket: ${S3_BUCKET:campusx-images}
+
+logging:
+  level:
+    org.apache.kafka: WARN       # Kafka clients print every config value at INFO

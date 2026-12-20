@@ -4,12 +4,14 @@ import com.campusx.common.ApiException;
 import com.campusx.common.PageResponse;
 import com.campusx.common.RateLimitProperties;
 import com.campusx.common.RateLimiter;
+import com.campusx.events.ListingCreatedEvent;
 import com.campusx.listing.dto.CategoryResponse;
 import com.campusx.listing.dto.CreateListingRequest;
 import com.campusx.listing.dto.ListingResponse;
 import com.campusx.listing.dto.ListingSearchCriteria;
 import com.campusx.listing.dto.UpdateListingRequest;
 import com.campusx.user.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -17,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /** Business rules for listings. Every public method is one transaction. */
 @Service
@@ -33,10 +37,11 @@ public class ListingService {
     private final ListingCache cache;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
+    private final ApplicationEventPublisher events;
 
     public ListingService(ListingRepository listingRepository, CategoryRepository categoryRepository,
                           UserRepository userRepository, ListingMapper mapper, ListingCache cache,
-                          RateLimiter rateLimiter, RateLimitProperties rateLimits) {
+                          RateLimiter rateLimiter, RateLimitProperties rateLimits, ApplicationEventPublisher events) {
         this.listingRepository = listingRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
@@ -44,6 +49,7 @@ public class ListingService {
         this.cache = cache;
         this.rateLimiter = rateLimiter;
         this.rateLimits = rateLimits;
+        this.events = events;
     }
 
     @Transactional
@@ -65,6 +71,9 @@ public class ListingService {
                 req.description().trim(), category, price, req.locationText());
         Listing saved = listingRepository.save(listing);
         cache.evictAfterCommit(saved.getId());   // new item must appear in the recent feed
+        // Delivered to Kafka by EventPublisher only after this transaction commits.
+        events.publishEvent(new ListingCreatedEvent(UUID.randomUUID().toString(), saved.getId(), ownerId,
+                saved.getType().name(), saved.getTitle(), Instant.now()));
         return mapper.toResponse(listingRepository.findWithDetailsById(saved.getId()).orElseThrow());
     }
 

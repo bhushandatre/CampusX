@@ -7,3 +7,9 @@ campusx:
   auth:
     # Dev-only key so the app starts without setup. Never reuse it anywhere real.
     jwt-secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1jYW1wdXN4LWRldi1vbmx5LXNlY3JldC0xMjM0NTY=}
+  aws:
+    dynamodb-endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8000}
+    s3-endpoint: ${S3_ENDPOINT:http://localhost:4566}
+    access-key: local
+    secret-key: local
+    create-tables: true
