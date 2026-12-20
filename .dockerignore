@@ -5,4 +5,5 @@ target/
 *.iml
 .env
 docs/
+frontend/
 deploy/

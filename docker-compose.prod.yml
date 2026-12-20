@@ -1,7 +1,7 @@
 # Production on ONE EC2 instance (t3.small recommended, t3.micro possible with swap).
 # DynamoDB and S3 are the real AWS services; credentials come from the instance IAM role.
 # Usage on the instance:  docker compose -f docker-compose.prod.yml up -d
-# Memory budget for a 2 GB host: app 384 MB heap, Kafka 256 MB heap, MySQL ~400 MB, Redis 64 MB, Nginx ~10 MB.
+# Memory budget for a 2 GB host: app 384 MB heap, Kafka 256 MB heap, MySQL ~400 MB, Redis 64 MB, web (Nginx) ~10 MB.
 
 x-logging: &cloudwatch
   # Docker ships container logs straight to CloudWatch Logs (no agent needed); the IAM role allows it.
@@ -12,12 +12,11 @@ x-logging: &cloudwatch
     awslogs-create-group: "true"
 
 services:
-  nginx:
-    image: nginx:1.29-alpine
+  # The web image is Nginx with the React build and the reverse-proxy config baked in (frontend/nginx.conf).
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE, e.g. ghcr.io/<user>/campusx-web:latest}
     ports:
       - "80:80"
-    volumes:
-      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - app
     restart: unless-stopped

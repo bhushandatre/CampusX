@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Business rules for listings. Every public method is one transaction. */
@@ -106,8 +107,10 @@ public class ListingService {
             }
         }
         var pageable = PageRequest.of(page, size, NEWEST_FIRST);
-        var result = PageResponse.from(listingRepository.findAll(ListingSpecifications.from(criteria), pageable)
-                .map(mapper::toResponse));
+        var found = listingRepository.findAll(ListingSpecifications.from(criteria), pageable).map(mapper::toResponse);
+        Map<Long, String> covers = imageService.coverUrls(found.getContent().stream().map(ListingResponse::id).toList());
+        var result = PageResponse.from(found.map(r -> covers.containsKey(r.id())
+                ? ListingResponse.copyWithImageUrls(r, List.of(covers.get(r.id()))) : r));
         if (isHomeFeed) {
             cache.putRecent(criteria.type(), result);
         }

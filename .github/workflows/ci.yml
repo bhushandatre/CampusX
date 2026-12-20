@@ -29,9 +29,25 @@ jobs:
       - name: Docker build check
         run: docker build -t campusx:ci .
 
+  # Web app: type-check and production build on every push and PR.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
   # 2. Merge to main: build the image and push it to GitHub Container Registry (free for your account).
   publish:
-    needs: build
+    needs: [build, web]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -56,8 +72,17 @@ jobs:
           tags: |
             ${{ steps.name.outputs.image }}:latest
             ${{ steps.name.outputs.image }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}-web:latest
+            ${{ steps.name.outputs.image }}-web:${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
 
   # 3. Deploy to EC2 over SSH. Off until you set the repository variable DEPLOY_ENABLED=true
   #    and the secrets EC2_HOST, EC2_USER, EC2_SSH_KEY, GHCR_TOKEN (see docs/DEPLOY_AWS.md).
@@ -75,6 +100,7 @@ jobs:
             echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             cd ~/campusx
             export APP_IMAGE=${{ needs.publish.outputs.image }}:latest
-            docker compose -f docker-compose.prod.yml pull app
+            export WEB_IMAGE=${{ needs.publish.outputs.image }}-web:latest
+            docker compose -f docker-compose.prod.yml pull app web
             docker compose -f docker-compose.prod.yml up -d
             docker image prune -f

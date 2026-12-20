@@ -1,7 +1,16 @@
 # One-command local stack:  docker compose up -d --build
+# Web app: http://localhost:3000   API + Swagger: http://localhost:8080/swagger-ui.html
 # Infrastructure only (run the app from your IDE / mvn spring-boot:run):
 #   docker compose up -d mysql redis kafka dynamodb localstack
 services:
+  web:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      app:
+        condition: service_healthy
+
   app:
     build: .
     ports:

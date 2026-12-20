@@ -14,11 +14,13 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 
 import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.stream.Collectors;
 
 /**
  * Images via S3 pre-signed URLs:
@@ -103,6 +105,15 @@ public class ImageService {
                 .toList();
         CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
         return futures.stream().map(CompletableFuture::join).toList();
+    }
+
+    /** listingId -> signed URL of its cover photo, for search result cards (one SQL query per page). */
+    public Map<Long, String> coverUrls(Collection<Long> listingIds) {
+        if (listingIds.isEmpty()) {
+            return Map.of();
+        }
+        return imageRepository.findByListingIdInAndPosition(listingIds, 0).stream()
+                .collect(Collectors.toMap(ListingImage::getListingId, image -> signGet(image.getS3Key())));
     }
 
     private String signGet(String key) {

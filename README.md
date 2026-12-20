@@ -1,17 +1,22 @@
 # CampusX
 
-A production-style Java backend for a campus **lost-and-found and buy/sell** app. Students sign up with their
-campus email, post lost/found items or things to sell, claim or reserve them safely under concurrency, chat
-one-to-one about a listing, and get notified asynchronously.
+A campus **lost-and-found and buy/sell** app: a production-style Java backend plus a mobile-first web app.
+Students sign up with their campus email, post lost/found items or things to sell (with photos), claim or reserve
+them safely under concurrency, chat one-to-one about a listing, and get notified asynchronously.
 
-**Stack:** Java 21 · Spring Boot 4.2 · Spring Security + JWT · MySQL 8 + Flyway · Redis 7 · Kafka 4 (KRaft) ·
+![CampusX on a phone](docs/screenshots/mobile.png)
+
+**Web app:** React 19 · TypeScript · Vite · Tailwind CSS · TanStack Query, served by Nginx (which also proxies `/api`).
+Works on phones (bottom tab bar, installable to the home screen) and desktop (side rail).
+
+**Backend stack:** Java 21 · Spring Boot 4.2 · Spring Security + JWT · MySQL 8 + Flyway · Redis 7 · Kafka 4 (KRaft) ·
 DynamoDB · S3 (pre-signed URLs) · MapStruct · JUnit 5, Mockito, Testcontainers · Docker Compose · GitHub Actions · AWS EC2
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    client[Swagger UI / HTTP client] --> nginx[Nginx]
+    client[Browser: React web app] --> nginx[Nginx: static files + /api proxy]
     nginx --> app
 
     subgraph app[Spring Boot app - modular monolith]
@@ -41,16 +46,18 @@ to Kafka. The notification consumer writes the alert to DynamoDB, so the request
 Prerequisites: Docker, and Java 21 if you want to run the app or tests outside Docker.
 
 ```bash
-docker compose up -d --build          # app + MySQL, Redis, Kafka, Kafka UI, DynamoDB Local, LocalStack S3
+docker compose up -d --build          # web + app + MySQL, Redis, Kafka, Kafka UI, DynamoDB Local, LocalStack S3
 docker compose ps                     # every service healthy after ~1-2 minutes
 curl localhost:8080/actuator/health   # {"status":"UP", components: db, redis, kafka, dynamodb ...}
 ```
 
+* **Web app: http://localhost:3000** (sign up with any `@campus.edu` email)
 * Swagger UI: http://localhost:8080/swagger-ui.html (register, login, then **Authorize** with the access token)
 * Kafka UI: http://localhost:8081
 * Default campus domain: `campus.edu` (set `CAMPUS_EMAIL_DOMAIN` in `.env`, see `.env.example`)
 
-Developing from the IDE instead: `docker compose up -d mysql redis kafka dynamodb localstack`, then `./mvnw spring-boot:run`.
+Developing from the IDE instead: `docker compose up -d mysql redis kafka dynamodb localstack`, then `./mvnw spring-boot:run`,
+and for the web app `cd frontend && npm install && npm run dev` (http://localhost:5173, proxies `/api` to :8080).
 
 Tests (needs Docker running, Testcontainers starts real MySQL, Redis, Kafka, DynamoDB Local and LocalStack):
 
@@ -75,6 +82,7 @@ Every error has one shape: `{"code":"LISTING_ALREADY_CLAIMED","message":"...","t
 | POST | /listings/{id}/messages | Message the owner (owner replies with `recipientId`) |
 | GET | /conversations, /conversations/{id}/messages | My chats / messages by cursor |
 | GET / POST | /notifications, /notifications/{createdAt}/read | My notifications / mark read |
+| GET | /listings/{id}/claim | Who claimed/reserved (owner and claimant only) |
 | GET | /categories | Seeded categories |
 | GET | /actuator/health | DB, Redis, Kafka, DynamoDB status |
 
@@ -113,6 +121,22 @@ and filters. Re-measure with k6 on your own machine: `load/listings-feed.js`.
 2. Kafka throughput: more partitions and consumer instances; move to MSK.
 3. The single EC2 box: run the app stateless behind a load balancer (it already is stateless).
 4. Split notifications into their own service; the package boundaries already allow it.
+
+## Web app
+
+| Screen | What it does |
+|---|---|
+| Sign up / sign in | Campus-email accounts; tokens kept in local storage, access token refreshed automatically on 401 |
+| Browse | Search as you type, Lost & found / For sale tabs, category chips, "available only" toggle, load more |
+| Listing | Photo carousel, price, location, seller; Claim / Reserve button (409 shown as "someone got there first"); owner can edit, close, add photos and see who claimed |
+| Post | Type picker, up to 3 photos uploaded straight to S3 with pre-signed URLs, validation messages from the API |
+| Messages | Conversation list with names and listing titles; chat polls every 3 s |
+| Alerts | Claimed / reserved / new message notifications with unread badge (polls every 15 s) |
+| Profile | Your details and your listings |
+
+Code: `frontend/src` (`api.ts` is the typed API client, `pages/` one file per screen).
+
+![Desktop](docs/screenshots/desktop.png)
 
 ## Docs
 

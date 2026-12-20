@@ -1,6 +1,6 @@
 # Deploying CampusX to AWS (M10)
 
-Target: one EC2 instance running Docker Compose (Nginx, app, MySQL, Redis, Kafka), plus real S3 and DynamoDB,
+Target: one EC2 instance running Docker Compose (web app in Nginx, API, MySQL, Redis, Kafka), plus real S3 and DynamoDB,
 an IAM role instead of access keys, logs in CloudWatch, and auto-deploy from `main`.
 
 ## Cost (December 2026, check the AWS Pricing Calculator before launching)
@@ -20,7 +20,8 @@ demo runs everything on one box.
 
 * AWS account, AWS CLI v2 configured with an admin user (`aws configure` or `aws sso login`).
 * An EC2 key pair in your region (EC2 console → Key pairs → Create, download the `.pem`).
-* The GitHub repo with CI green (the `publish` job pushes `ghcr.io/<you>/campusx:latest` on every push to main).
+* The GitHub repo with CI green (the `publish` job pushes `ghcr.io/<you>/campusx:latest` and
+  `ghcr.io/<you>/campusx-web:latest` on every push to main).
 
 ## 2. Create the AWS resources (one time)
 
@@ -62,11 +63,11 @@ User data installs Docker + Compose and adds a 2 GB swap file (the spec's memory
 
 ```bash
 scp -i key.pem docker-compose.prod.yml ec2-user@<ip>:~/campusx/
-scp -i key.pem -r deploy ec2-user@<ip>:~/campusx/
 ssh -i key.pem ec2-user@<ip>
 cd ~/campusx
 cat > .env <<ENV
 APP_IMAGE=ghcr.io/<your-github-user>/campusx:latest
+WEB_IMAGE=ghcr.io/<your-github-user>/campusx-web:latest
 JWT_SECRET=$(openssl rand -base64 48)
 DB_PASSWORD=$(openssl rand -hex 16)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
@@ -80,7 +81,7 @@ docker compose -f docker-compose.prod.yml up -d
 curl localhost/actuator/health
 ```
 
-Open `http://<ip>/swagger-ui.html`. Logs: CloudWatch → Log groups → `/campusx/prod`.
+Open `http://<ip>/` for the web app and `http://<ip>/swagger-ui.html` for the API docs. Logs: CloudWatch → Log groups → `/campusx/prod`.
 
 ## 5. Auto-deploy from main
 

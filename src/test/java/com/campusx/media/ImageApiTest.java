@@ -58,6 +58,11 @@ class ImageApiTest extends IntegrationTest {
                 URI.create(detail.get("imageUrls").get(0).asString())).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(download.statusCode()).isEqualTo(200);
         assertThat(download.body()).isEqualTo(png);
+
+        // Search results carry the cover photo for the listing card
+        mockMvc.perform(get("/api/v1/listings").param("ownerId", String.valueOf(detail.get("ownerId").asLong()))
+                        .header("Authorization", owner))
+                .andExpect(jsonPath("$.content[0].imageUrls.length()").value(1));
     }
 
     @Test
